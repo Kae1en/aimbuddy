@@ -45,8 +45,15 @@ struct RoiRect {
     int side = 0;
 };
 
-/// The ROI is never smaller than the model input (it would only be upscaled) nor larger than this many times it.
-constexpr float kMaxRoiToModelRatio = 1.75f;
+/**
+ * The ROI is never smaller than the model input (it would only be upscaled) nor larger than this many times it.
+ *
+ * Bench fork: 3.0 rather than 1.75. A 256-pixel model was blind past about 330 px from the crosshair, which is
+ * where most players stand in Free Fire, so the aim waited for the fight to come to it. The cap only sets the
+ * ceiling; `detectionZoneRadius` still decides how much is asked for, and the default asks for about 840 screen
+ * px of picture (a running player is ~35 model pixels tall there, still sure to be seen).
+ */
+constexpr float kMaxRoiToModelRatio = 3.0f;
 
 /**
  * Chooses the detector's square region from the detection-zone radius (in screen pixels).

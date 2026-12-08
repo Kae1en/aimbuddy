@@ -38,7 +38,8 @@ struct Settings {
 
     // --- Detection ---
     float confidence = 0.5f;              ///< Lowest detector confidence that starts a target.
-    float detectionZoneRadius = 300.0f;   ///< Pixels around the crosshair the detector looks at.
+    // Bench fork: 420 rather than 300, so a fight at mid range is inside the picture the model is shown.
+    float detectionZoneRadius = 420.0f;   ///< Pixels around the crosshair the detector looks at.
     int detector = 0;                     ///< What finds the targets: 0 the detection model, 1 a colour (experimental; needs no model). Read when the assist starts.
     bool colourLearned = false;           ///< A colour to look for has been learned, so the colour detector has something to find.
     float colourHue = 0.0f;               ///< The colour's hue in degrees, 0 to 360.
@@ -52,7 +53,8 @@ struct Settings {
     bool assistEnabled = true;   ///< Bench: on from the first frame, so nothing has to be tapped.
     int aimZone = 0;                      ///< Part of a target to steer towards: 0 head, 1 chest, 2 centre.
     float aimStrength = 0.92f;             ///< 0 to 1: how quickly the aim closes on a target.
-    float aimFovRadius = 360.0f;          ///< Targets further than this from the crosshair are left alone.
+    // Bench fork: kept just inside the detection zone, so the aim never promises a target the model cannot see.
+    float aimFovRadius = 400.0f;          ///< Targets further than this from the crosshair are left alone.
     int aimPriority = 0;                  ///< Which target to prefer: 0 closest to the crosshair, 1 biggest, 2 most certain.
     int aimAfterLanding = 0;              ///< Once on a target: 0 keep following it, 1 one correction and then leave it to the player.
     int aimSwitching = 2;                 ///< How readily the lock moves to another target: 0 sticky, 1 balanced, 2 quick.
