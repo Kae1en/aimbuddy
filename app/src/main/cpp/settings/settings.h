@@ -56,7 +56,10 @@ struct Settings {
     int aimPriority = 0;                  ///< Which target to prefer: 0 closest to the crosshair, 1 biggest, 2 most certain.
     int aimAfterLanding = 0;              ///< Once on a target: 0 keep following it, 1 one correction and then leave it to the player.
     int aimSwitching = 2;                 ///< How readily the lock moves to another target: 0 sticky, 1 balanced, 2 quick.
-    bool autoCalibrate = true;            ///< Measure how the game answers the assist finger instead of trusting the two numbers below.
+    // Bench fork: off by default. The measurement drifts on this phone (it read 0.39 where a drag of the finger
+    // slides the picture about 3 pixels), and a wrong figure makes the assist overshoot until it gives up. With
+    // the measurement off, the guess below is used as it stands, and in a match it lands the crosshair in one move.
+    bool autoCalibrate = false;           ///< Measure how the game answers the assist finger instead of trusting the two numbers below.
     // Measured on this phone in the test scene: a finger pixel turns the camera about three screen
     // pixels. Starting at 1.5 made every correction land half way, which reads as "it aims at the
     // chest" until the learner crawls up to the real value over ten seconds of fighting.
