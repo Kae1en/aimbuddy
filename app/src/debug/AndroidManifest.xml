@@ -21,6 +21,7 @@
                 <action android:name="com.aimbuddy.bench.TRACE" />
                 <action android:name="com.aimbuddy.bench.DUMP" />
                 <action android:name="com.aimbuddy.bench.SYNTHETIC" />
+                <action android:name="com.aimbuddy.bench.SELFTEST" />
             </intent-filter>
         </receiver>
     </application>

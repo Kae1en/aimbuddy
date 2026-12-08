@@ -49,6 +49,14 @@ class BenchControl : BroadcastReceiver() {
                     Log.i(TAG, "synthetic=$on")
                 }
 
+                // A target parked a known distance off the crosshair, so the trace shows whether
+                // the assist drags the finger and how far the error actually falls.
+                ACTION_SELFTEST -> {
+                    DebugHooks.enableAssist(true)
+                    BenchSelfTest.start(context)
+                    Log.i(TAG, "self-test started, assist on")
+                }
+
                 ACTION_DUMP -> {
                     DebugHooks.dumpFrame("$dir/frame.ppm")
                     Log.i(TAG, "frame dumped to $dir/frame.ppm")
@@ -67,5 +75,6 @@ class BenchControl : BroadcastReceiver() {
         const val ACTION_TRACE = "com.aimbuddy.bench.TRACE"
         const val ACTION_DUMP = "com.aimbuddy.bench.DUMP"
         const val ACTION_SYNTHETIC = "com.aimbuddy.bench.SYNTHETIC"
+        const val ACTION_SELFTEST = "com.aimbuddy.bench.SELFTEST"
     }
 }
