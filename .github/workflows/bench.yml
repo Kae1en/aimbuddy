@@ -1,0 +1,87 @@
+name: bench build
+
+# Builds a debug-variant APK of the bench fork on every push to this branch and
+# keeps it as a downloadable artifact, so the phone never has to host a JDK,
+# NDK or Gradle. Signed with a keystore this workflow commits to the repo on
+# its first run, so later builds upgrade over earlier ones instead of clashing.
+
+on:
+  push:
+    branches: [bench]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bench-build
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;36.0.0 ndk;29.0.13113456 cmake;3.22.1'
+
+      - name: Ensure the signing keystore exists
+        id: key
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f bench.jks ]; then
+            echo "No bench.jks yet — making one and committing it so every later build shares it."
+            keytool -genkeypair -keystore bench.jks -alias bench -keyalg RSA \
+              -keysize 2048 -validity 10000 -storepass benchpass -keypass benchpass \
+              -dname "CN=bench, O=bench, C=FR"
+            git config user.name "bench"
+            git config user.email "bench@localhost"
+            git add -f bench.jks
+            git commit -m "bench: signing keystore" || true
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+          echo "keystore=$PWD/bench.jks" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: bench-gradle-${{ hashFiles('**/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: bench-gradle-
+
+      - name: Build
+        env:
+          AIMBUDDY_KEYSTORE_FILE: ${{ steps.key.outputs.keystore }}
+          AIMBUDDY_KEYSTORE_PASSWORD: benchpass
+          AIMBUDDY_KEY_ALIAS: bench
+          AIMBUDDY_KEY_PASSWORD: benchpass
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Stage the APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/bench-debug.apk
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-debug-apk
+          path: out/bench-debug.apk
+          retention-days: 14
