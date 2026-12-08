@@ -41,6 +41,14 @@ class BenchControl : BroadcastReceiver() {
                     }
                 }
 
+                // The stand-in game: targets handed to the pipeline as plain numbers, so the whole
+                // chain (model skipped, aim step, finger, touch helper) runs with no game open.
+                ACTION_SYNTHETIC -> {
+                    val on = intent.getBooleanExtra("on", true)
+                    DebugHooks.useSyntheticDetections(on)
+                    Log.i(TAG, "synthetic=$on")
+                }
+
                 ACTION_DUMP -> {
                     DebugHooks.dumpFrame("$dir/frame.ppm")
                     Log.i(TAG, "frame dumped to $dir/frame.ppm")
@@ -58,5 +66,6 @@ class BenchControl : BroadcastReceiver() {
         const val ACTION_ASSIST = "com.aimbuddy.bench.ASSIST"
         const val ACTION_TRACE = "com.aimbuddy.bench.TRACE"
         const val ACTION_DUMP = "com.aimbuddy.bench.DUMP"
+        const val ACTION_SYNTHETIC = "com.aimbuddy.bench.SYNTHETIC"
     }
 }

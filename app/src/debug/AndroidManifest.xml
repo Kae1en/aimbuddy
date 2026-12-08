@@ -20,6 +20,7 @@
                 <action android:name="com.aimbuddy.bench.ASSIST" />
                 <action android:name="com.aimbuddy.bench.TRACE" />
                 <action android:name="com.aimbuddy.bench.DUMP" />
+                <action android:name="com.aimbuddy.bench.SYNTHETIC" />
             </intent-filter>
         </receiver>
     </application>

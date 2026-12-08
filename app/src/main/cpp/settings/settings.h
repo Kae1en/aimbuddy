@@ -38,7 +38,7 @@ struct Settings {
 
     // --- Detection ---
     float confidence = 0.5f;              ///< Lowest detector confidence that starts a target.
-    float detectionZoneRadius = 260.0f;   ///< Pixels around the crosshair the detector looks at.
+    float detectionZoneRadius = 300.0f;   ///< Pixels around the crosshair the detector looks at.
     int detector = 0;                     ///< What finds the targets: 0 the detection model, 1 a colour (experimental; needs no model). Read when the assist starts.
     bool colourLearned = false;           ///< A colour to look for has been learned, so the colour detector has something to find.
     float colourHue = 0.0f;               ///< The colour's hue in degrees, 0 to 360.
@@ -51,11 +51,11 @@ struct Settings {
     // --- Aim assist ---
     bool assistEnabled = true;   ///< Bench: on from the first frame, so nothing has to be tapped.
     int aimZone = 0;                      ///< Part of a target to steer towards: 0 head, 1 chest, 2 centre.
-    float aimStrength = 0.78f;             ///< 0 to 1: how quickly the aim closes on a target.
-    float aimFovRadius = 300.0f;          ///< Targets further than this from the crosshair are left alone.
+    float aimStrength = 0.92f;             ///< 0 to 1: how quickly the aim closes on a target.
+    float aimFovRadius = 360.0f;          ///< Targets further than this from the crosshair are left alone.
     int aimPriority = 0;                  ///< Which target to prefer: 0 closest to the crosshair, 1 biggest, 2 most certain.
     int aimAfterLanding = 0;              ///< Once on a target: 0 keep following it, 1 one correction and then leave it to the player.
-    int aimSwitching = 1;                 ///< How readily the lock moves to another target: 0 sticky, 1 balanced, 2 quick.
+    int aimSwitching = 2;                 ///< How readily the lock moves to another target: 0 sticky, 1 balanced, 2 quick.
     bool autoCalibrate = true;            ///< Measure how the game answers the assist finger instead of trusting the two numbers below.
     float sceneGain = 1.5f;               ///< How far the scene slides per pixel the assist finger moves (the guess used until measured).
     float actuationDelayMs = 50.0f;       ///< How long the game takes to react to the finger (the guess used until measured).
@@ -71,15 +71,15 @@ struct Settings {
     float anchorOpacity = 0.3f;
 
     // --- Fire finger (experimental) ---
-    bool fireEnabled = false;             ///< A second finger presses the game's fire button while the aim is on a target.
+    bool fireEnabled = true;             ///< A second finger presses the game's fire button while the aim is on a target.
     int fireMode = 1;                     ///< 0 hold the button, 1 tap it again and again, 2 tap in bursts.
     float fireRate = 8.0f;                ///< Taps a second, 2 to 15.
     int fireBurstTaps = 3;                ///< Taps in a burst, 2 to 6.
-    float fireDelayMs = 60.0f;            ///< How long the aim must stay on a target before the first press, 0 to 300 ms.
+    float fireDelayMs = 30.0f;            ///< How long the aim must stay on a target before the first press, 0 to 300 ms.
     bool fireVary = true;                 ///< Vary each tap's timing and place a little.
-    float fireX = 0.90f;                  ///< Where the game's fire button is, as a fraction of the display width...
-    float fireY = 0.70f;                  ///< ...and height.
-    float fireRadius = 70.0f;             ///< The button's size, in pixels.
+    float fireX = 0.917f;                  ///< Where the game's fire button is, as a fraction of the display width...
+    float fireY = 0.815f;                  ///< ...and height.
+    float fireRadius = 95.0f;             ///< The button's size, in pixels.
     bool showFireButton = true;           ///< Draw the fire button's place on screen while the fire finger is on.
 
     // --- App ---

@@ -117,7 +117,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.aimbuddy"
+        applicationId = "com.ollie.bench"
         minSdk = 30  // Android 11+ for HardwareBuffer support
         targetSdk = 35
         versionCode = aimbuddyVersionCode
