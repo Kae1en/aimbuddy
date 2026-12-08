@@ -27,14 +27,15 @@ struct Settings {
     // --- What is drawn ---
     float boxColor[3] = {1.0f, 0.2f, 0.2f};
     int boxThickness = 2;                 ///< Pixels, 1 to 6.
-    bool showLabels = true;               ///< Confidence next to each box.
-    bool showAimPoint = true;             ///< A marker where the assist aims.
+    bool showLabels = false;              ///< Confidence next to each box.
+    bool showAimPoint = false;            ///< A marker where the assist aims.
     bool showSnapLine = false;            ///< A line to the nearest target...
     int snapLineFrom = 0;                 ///< ...from 0 the crosshair, 1 the middle of the top of the screen, 2 of its bottom.
     bool showCount = false;               ///< How many targets are in view.
     bool showPerformance = false;         ///< Detection rate and delay.
-    bool showDetectionArea = true;        ///< A square around the area the detector looks at.
-    bool showAimReach = true;             ///< A circle around the crosshair, as far as the assist reaches.
+    // Bench fork: off. The box sat over the whole screen and made the game hard to read.
+    bool showDetectionArea = false;       ///< A square around the area the detector looks at.
+    bool showAimReach = false;            ///< A circle around the crosshair, as far as the assist reaches.
 
     // --- Detection ---
     float confidence = 0.5f;              ///< Lowest detector confidence that starts a target.
@@ -72,14 +73,18 @@ struct Settings {
     float learnedGainY = 0.0f;
     float learnedDelayMs = 0.0f;
     float learnedConfidence = 0.0f;       ///< 0 to 1: how well that measurement was backed.
-    float anchorX = 0.78f;                ///< Where the assist finger rests, as a fraction of the display width...
+    // Bench fork: 0.38 rather than 0.78. At 0.78 the finger parked on the game's right-hand control
+    // cluster and the contact bounce read as taps on scope, reload and fire.
+    float anchorX = 0.38f;                ///< Where the assist finger rests, as a fraction of the display width...
     float anchorY = 0.45f;                ///< ...and height.
     float anchorRadius = 250.0f;          ///< The finger never travels further than this from its resting place.
-    bool showAnchor = true;               ///< Draw that resting area on screen.
+    bool showAnchor = false;              ///< Draw that resting area on screen.
     float anchorOpacity = 0.3f;
 
     // --- Fire finger (experimental) ---
-    bool fireEnabled = true;             ///< A second finger presses the game's fire button while the aim is on a target.
+    // Bench fork: off. Firing is the player's job; a second finger tappping 8 times a second toggled
+    // the game's own fire modes and reloaded mid-fight.
+    bool fireEnabled = false;            ///< A second finger presses the game's fire button while the aim is on a target.
     int fireMode = 1;                     ///< 0 hold the button, 1 tap it again and again, 2 tap in bursts.
     float fireRate = 8.0f;                ///< Taps a second, 2 to 15.
     int fireBurstTaps = 3;                ///< Taps in a burst, 2 to 6.
