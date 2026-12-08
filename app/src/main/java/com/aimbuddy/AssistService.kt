@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -66,6 +67,20 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
         }
     }
     private val helperRestarts = RestartBudget(MAX_HELPER_RESTARTS, HELPER_RESTART_WINDOW_MS)
+
+    /**
+     * The display listener is not enough on this phone: a game that turns the screen never sends one that the
+     * service sees. Asking the display itself now and then is what puts the capture back on the game's shape.
+     */
+    private val displayWatch = object : Runnable {
+        override fun run() {
+            if (!running) {
+                return
+            }
+            onDisplayChanged()
+            mainHandler.postDelayed(this, DISPLAY_WATCH_MS)
+        }
+    }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
@@ -220,6 +235,7 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
         AssistState.set(AssistState.Phase.RUNNING)
         startTouchHelper()
         mainHandler.postDelayed(touchWatch, TOUCH_WATCH_MS)
+        mainHandler.postDelayed(displayWatch, DISPLAY_WATCH_MS)
     }
 
     /**
@@ -314,9 +330,14 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
      * panel's size is the display mode's, which does not turn with the display and does not shrink with `wm size`.
      */
     private fun readDisplayShape(): DisplayShape {
-        val bounds = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).maximumWindowMetrics.bounds
         val display = realDisplay()
-        return DisplayShape(bounds.width(), bounds.height(), display.rotation, display.mode.physicalWidth, display.mode.physicalHeight)
+        // The display's own real size follows its turn. A window manager asked from a service hands back the
+        // largest window the app may use, which keeps the shape the app was opened in: a game that turns the
+        // screen to landscape was never noticed, and the capture stayed portrait over a landscape game.
+        val point = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(point)
+        return DisplayShape(point.x, point.y, display.rotation, display.mode.physicalWidth, display.mode.physicalHeight)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -334,6 +355,7 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
         }
         running = false
         mainHandler.removeCallbacks(touchWatch)
+        mainHandler.removeCallbacks(displayWatch)
         AssistState.set(AssistState.Phase.STOPPING)
 
         guarded("native stop") { NativeBridge.stop() }
@@ -441,6 +463,9 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
 
         /** How often the touch helper is asked for, and how many times it is started again before the player is told. */
         private const val TOUCH_WATCH_MS = 500L
+
+        /** How often the display is asked what shape it has now. A game turning the screen sends no usable notice. */
+        private const val DISPLAY_WATCH_MS = 600L
         private const val MAX_HELPER_RESTARTS = 3
         private const val HELPER_RESTART_WINDOW_MS = 60_000L
 
