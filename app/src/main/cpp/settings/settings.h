@@ -57,7 +57,10 @@ struct Settings {
     int aimAfterLanding = 0;              ///< Once on a target: 0 keep following it, 1 one correction and then leave it to the player.
     int aimSwitching = 2;                 ///< How readily the lock moves to another target: 0 sticky, 1 balanced, 2 quick.
     bool autoCalibrate = true;            ///< Measure how the game answers the assist finger instead of trusting the two numbers below.
-    float sceneGain = 1.5f;               ///< How far the scene slides per pixel the assist finger moves (the guess used until measured).
+    // Measured on this phone in the test scene: a finger pixel turns the camera about three screen
+    // pixels. Starting at 1.5 made every correction land half way, which reads as "it aims at the
+    // chest" until the learner crawls up to the real value over ten seconds of fighting.
+    float sceneGain = 3.0f;               ///< How far the scene slides per pixel the assist finger moves (the guess used until measured).
     float actuationDelayMs = 50.0f;       ///< How long the game takes to react to the finger (the guess used until measured).
     bool invertY = false;                 ///< The game looks up when the finger moves down.
     float learnedGainX = 0.0f;            ///< What was measured last time; 0 means nothing was. Keeps the next start close.
