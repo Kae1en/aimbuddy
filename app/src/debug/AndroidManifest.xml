@@ -11,5 +11,16 @@
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+
+        <!-- Debug builds only: shell-driven switch for the aim assist and its trace. -->
+        <receiver
+            android:name="com.aimbuddy.BenchControl"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.aimbuddy.bench.ASSIST" />
+                <action android:name="com.aimbuddy.bench.TRACE" />
+                <action android:name="com.aimbuddy.bench.DUMP" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

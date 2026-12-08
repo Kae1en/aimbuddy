@@ -473,8 +473,8 @@ JNIEXPORT jboolean JNICALL Java_com_aimbuddy_NativeBridge_start(JNIEnv* env, jcl
         LOGE("Cannot start: no model loaded");
         return JNI_FALSE;
     }
-    // The assist starts off on every run. It moves the aim by itself, so the player turns it on in the game.
-    g_settingsStore.update([](Settings& current) { current.assistEnabled = false; });
+    // Bench fork: the assist keeps whatever the switch says (default: on). The upstream build clears
+    // this here so a player is never surprised by a moving aim; on this phone the assist is the point.
     g_cameraMotion.clear();
     g_pipeline.setColourSink(keepLearnedColour);
     g_pipeline.setGpuTrial(toStdString(env, gpuTrialMark), mayTryGpu == JNI_TRUE);

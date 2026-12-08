@@ -1,0 +1,62 @@
+package com.aimbuddy
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+
+/**
+ * Debug-build only: lets a shell on the phone drive the assist without touching the screen.
+ *
+ * ```
+ * adb shell am broadcast -a com.aimbuddy.bench.ASSIST --ez on true  -n com.aimbuddy.debug/com.aimbuddy.BenchControl
+ * adb shell am broadcast -a com.aimbuddy.bench.TRACE  --ez on true  -n com.aimbuddy.debug/com.aimbuddy.BenchControl
+ * adb shell am broadcast -a com.aimbuddy.bench.TRACE  --ez on false -n com.aimbuddy.debug/com.aimbuddy.BenchControl
+ * adb shell am broadcast -a com.aimbuddy.bench.DUMP                 -n com.aimbuddy.debug/com.aimbuddy.BenchControl
+ * ```
+ *
+ * TRACE off writes `aim.csv` (one row per aim step) and `motion.csv` (one row per measured
+ * slide of the picture) to the app's external files directory, where `adb shell` can read them.
+ */
+class BenchControl : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        try {
+            when (intent.action) {
+                ACTION_ASSIST -> {
+                    val on = intent.getBooleanExtra("on", true)
+                    DebugHooks.enableAssist(on)
+                    Log.i(TAG, "assist=$on")
+                }
+
+                ACTION_TRACE -> {
+                    val on = intent.getBooleanExtra("on", true)
+                    if (on) {
+                        DebugHooks.startTrace()
+                        Log.i(TAG, "trace started")
+                    } else {
+                        val ok = DebugHooks.writeTrace("$dir/aim.csv", "$dir/motion.csv")
+                        Log.i(TAG, "trace written=$ok dir=$dir")
+                    }
+                }
+
+                ACTION_DUMP -> {
+                    DebugHooks.dumpFrame("$dir/frame.ppm")
+                    Log.i(TAG, "frame dumped to $dir/frame.ppm")
+                }
+
+                else -> Log.w(TAG, "unknown action ${intent.action}")
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "failed on ${intent.action}", t)
+        }
+    }
+
+    companion object {
+        private const val TAG = "BenchControl"
+        const val ACTION_ASSIST = "com.aimbuddy.bench.ASSIST"
+        const val ACTION_TRACE = "com.aimbuddy.bench.TRACE"
+        const val ACTION_DUMP = "com.aimbuddy.bench.DUMP"
+    }
+}
