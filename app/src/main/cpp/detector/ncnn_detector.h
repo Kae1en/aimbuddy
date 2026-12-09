@@ -43,6 +43,8 @@ private:
     float medianLatencyMs(ncnn::Net& net, const std::function<bool()>& shouldStop);
     /// Runs one picture through both networks and says whether the GPU gave the CPU's answer (see outputsAgree).
     bool gpuAnswersLikeCpu();
+    /// The strongest class score in a raw output, used to tell one input scale from another.
+    float peekTopScore(const ncnn::Mat& output) const;
 
     ncnn::Net cpuNet_;
     ncnn::Net gpuNet_;
@@ -55,6 +57,8 @@ private:
     int outputIndex_ = 0;
     std::string paramPath_;
     std::string binPath_;
+    /// -1 until the model is asked, then 1 if it wants 0..1 values and 0 if it wants 0..255.
+    int inputUnit_ = -1;
 };
 
 }  // namespace aimbuddy

@@ -151,6 +151,7 @@ void NcnnDetector::unload() {
     loaded_ = false;
     gpuLoaded_ = false;
     backend_ = Backend::kCpu;
+    inputUnit_ = -1;   // a new model is asked again
 }
 
 float NcnnDetector::medianLatencyMs(ncnn::Net& net, const std::function<bool()>& shouldStop) {
@@ -253,6 +254,25 @@ bool NcnnDetector::gpuAnswersLikeCpu() {
     return agree;
 }
 
+/// The strongest class score in a raw output tensor, without decoding it. Used only to choose the input scale.
+float NcnnDetector::peekTopScore(const ncnn::Mat& output) const {
+    if (output.empty() || output.elempack != 1 || output.elemsize != sizeof(float)) {
+        return 0.0f;
+    }
+    DecodeSpec spec;
+    const float* data = tensorData(output);
+    if (!inferDecodeSpec(data, output.h, output.w, profile_.endToEndOutput, &spec)) {
+        return 0.0f;
+    }
+    DecodeReport report;
+    ModelBox boxes[1];
+    DecodeParams params;
+    params.minScore = 2.0f;   // nothing survives: the tensor is read only for its strongest score
+    params.modelSize = inputSize_;
+    decodeDetections(data, output.h, output.w, spec, params, profile_, boxes, 1, &report);
+    return report.topScore;
+}
+
 bool NcnnDetector::detect(const RoiFrame& frame, DetectionBatch& batch) {
     if (!loaded_ || active_ == nullptr) {
         return false;
@@ -263,13 +283,45 @@ bool NcnnDetector::detect(const RoiFrame& frame, DetectionBatch& batch) {
     }
     const auto start = std::chrono::steady_clock::now();
 
-    // One pass converts RGBA to RGB and resizes the region to the network input size.
+    // One pass converts RGBA to RGB and resizes the region to the network input size. The values go in as
+    // they come, 0 to 255; whether the network expects them divided by 255 is decided below, once.
     ncnn::Mat input = ncnn::Mat::from_pixels_resize(frame.rgba.data(), ncnn::Mat::PIXEL_RGBA2RGB, side, side,
                                                     side * 4, inputSize_, inputSize_, &inputPool_);
     static const float kMean[3] = {0.0f, 0.0f, 0.0f};
-    static const float kScale[3] = {1.0f / 255.0f, 1.0f / 255.0f, 1.0f / 255.0f};
-    input.substract_mean_normalize(kMean, kScale);
+    static const float kUnitScale[3] = {1.0f / 255.0f, 1.0f / 255.0f, 1.0f / 255.0f};
+    static const float kRawScale[3] = {1.0f, 1.0f, 1.0f};
 
+    if (inputUnit_ < 0) {
+        // The export either carries the divide by 255 inside the graph or expects to be handed 0 to 1, and
+        // nothing in the files says which. Guessing wrong makes every score read as nothing at all, so the
+        // model is asked: both are run once on this frame and the one that can see something is kept.
+        ncnn::Mat unit = input.clone();
+        unit.substract_mean_normalize(kMean, kUnitScale);
+        ncnn::Mat raw = input.clone();
+        raw.substract_mean_normalize(kMean, kRawScale);
+        ncnn::Mat unitOut;
+        ncnn::Mat rawOut;
+        const bool unitRan = runOnce(*active_, unit, unitOut);
+        const bool rawRan = runOnce(*active_, raw, rawOut);
+        if (!unitRan || !rawRan) {
+            LOGW("The input scale could not be settled: the model did not run twice");
+            return false;
+        }
+        const float unitTop = peekTopScore(unitOut);
+        const float rawTop = peekTopScore(rawOut);
+        const bool unitWins = unitTop >= rawTop;
+        inputUnit_ = unitWins ? 1 : 0;
+        LOGI("Model input: %s (top score %.3f against %.3f)", unitWins ? "0 to 1" : "0 to 255", unitWins ? unitTop : rawTop,
+             unitWins ? rawTop : unitTop);
+        const ncnn::Mat& chosen = unitWins ? unitOut : rawOut;
+        if (chosen.empty() || chosen.elempack != 1 || chosen.elemsize != sizeof(float)) {
+            return false;
+        }
+        decodeOutput(tensorData(chosen), chosen.h, chosen.w, frame, start, batch);
+        return true;
+    }
+
+    input.substract_mean_normalize(kMean, inputUnit_ ? kUnitScale : kRawScale);
     ncnn::Mat output;
     if (!runOnce(*active_, input, output) || output.empty() || output.elempack != 1 ||
         output.elemsize != sizeof(float)) {
