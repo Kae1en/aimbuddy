@@ -481,6 +481,9 @@ JNIEXPORT jboolean JNICALL Java_com_aimbuddy_NativeBridge_start(JNIEnv* env, jcl
     g_pipeline.start();
     g_aimLoop.setConfigSource(makeAimLoopConfig);
     g_aimLoop.setLearnedSink(keepLearnedCamera);
+    // The harvest asks the aim loop whether a player's look thumb is down, so that a frame from a lobby or a
+    // splash screen — where the tracker is sure about painted characters — never becomes a training label.
+    g_aimLoop.setPlaySink([](bool looking) { g_pipeline.setPlayerLooking(looking); });
     g_aimLoop.start();
     return JNI_TRUE;
 }

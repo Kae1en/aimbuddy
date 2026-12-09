@@ -332,6 +332,16 @@ void DetectionPipeline::stopHarvest() {
 /// point of the harvest is the variety of the fight, not its frame rate.
 static constexpr int64_t kHarvestIntervalNs = 900'000'000LL;
 
+/// How long a look finger counts for. The player plays drag rather than hold, so the thumb is off the glass
+/// between drags and a frame is only kept while one was down within the last few seconds.
+static constexpr int64_t kHarvestPlayerWindowNs = 5'000'000'000LL;
+
+void DetectionPipeline::setPlayerLooking(bool looking) {
+    if (looking) {
+        playerLookedNs_.store(steadyNowNs(), std::memory_order_relaxed);
+    }
+}
+
 void DetectionPipeline::harvestIfDue(const RoiFrame& frame, int64_t arrivedNs) {
     std::string dir;
     {
@@ -341,6 +351,9 @@ void DetectionPipeline::harvestIfDue(const RoiFrame& frame, int64_t arrivedNs) {
         }
         if (arrivedNs - harvestLastNs_ < kHarvestIntervalNs) {
             return;
+        }
+        if (steadyNowNs() - playerLookedNs_.load(std::memory_order_relaxed) > kHarvestPlayerWindowNs) {
+            return;   // nobody is playing: a lobby, a splash screen or the phone in someone's pocket
         }
         if (harvestSaved_.load(std::memory_order_relaxed) >= harvestLimit_.load(std::memory_order_relaxed)) {
             return;

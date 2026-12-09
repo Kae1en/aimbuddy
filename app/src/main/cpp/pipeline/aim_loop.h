@@ -49,6 +49,10 @@ public:
     /// Told now and then what the camera's answer to the finger turned out to be, so it can be kept for next time.
     using LearnedSink = std::function<void(const CameraResponse& response, float confidence)>;
 
+    /// Told on every step whether the player has a look thumb on the glass. The harvest uses it to tell play
+    /// from a lobby: artwork is not a person, and only a player's own finger is a witness that a game is on.
+    using PlaySink = std::function<void(bool looking)>;
+
     /// What the loop is doing, for the app to show.
     struct Stats {
         bool helperConnected = false;
@@ -69,6 +73,9 @@ public:
 
     /// Sets where the measured camera response is reported. Call while stopped.
     void setLearnedSink(LearnedSink sink) { learnedSink_ = std::move(sink); }
+
+    /// Sets where the player's look finger is reported. Call while stopped.
+    void setPlaySink(PlaySink sink) { playSink_ = std::move(sink); }
 
     /// Tells the loop the display's size in pixels and rotation (0 to 3, as Android numbers them), and the size of the
     /// panel as it was built, which is larger than the display after `wm size`. Thread safe.
@@ -129,6 +136,7 @@ private:
     CameraMotion* motion_;
     ConfigSource source_;
     LearnedSink learnedSink_;
+    PlaySink playSink_;
 
     AimController controller_;
     FireControl fire_;

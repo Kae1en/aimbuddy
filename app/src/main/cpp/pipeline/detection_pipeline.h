@@ -180,6 +180,15 @@ public:
     void stopHarvest();
     int harvestSaved() const { return harvestSaved_.load(std::memory_order_relaxed); }
 
+    /// Told by the aim loop whenever the player has their look thumb on the glass. Thread safe.
+    ///
+    /// A harvest keeps the frames the tracker was sure about, and on a splash screen or a lobby the
+    /// tracker is sure about the painted characters. Those are not people, and labelling them teaches
+    /// the next model that artwork is a body — which is exactly the shape of Free Fire's main screen.
+    /// A look finger is the one thing that only happens while the player is playing, so the harvest
+    /// waits for one.
+    void setPlayerLooking(bool looking);
+
     RoiCapture& capture() { return capture_; }
     Tracker& tracker() { return tracker_; }
     Stats stats() const;
@@ -249,6 +258,7 @@ private:
     std::string harvestDir_;                       ///< Where harvested frames go; empty when none is running.
     std::atomic<int> harvestLimit_{0};
     std::atomic<int> harvestSaved_{0};
+    std::atomic<int64_t> playerLookedNs_{0};       ///< The last time the player had a look thumb down.
     int64_t harvestLastNs_ = 0;
     std::mutex harvestMutex_;
 

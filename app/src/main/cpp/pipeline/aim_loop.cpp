@@ -221,6 +221,11 @@ PlayerInput AimLoop::readPlayer(int64_t nowNs) {
         LOGI("The player stopped steering the camera");
         loggedSteering_ = false;
     }
+    // Passed on as it is read: a look finger down is the only proof that a game, rather than a lobby or a
+    // splash screen, is on the screen, and the harvest will not label a frame without one.
+    if (playSink_) {
+        playSink_(player.carrying);
+    }
     return player;
 }
 
