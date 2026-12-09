@@ -164,6 +164,18 @@ public:
     void requestFrameDump(const std::string& path);
 #endif
 
+    /**
+     * Starts keeping the frames the model was shown, with the boxes the tracker confirmed on them, as
+     * training data for the next round of the model. `dir` is written to as is; `limit` caps how many
+     * frames one run keeps, so a session cannot fill the phone.
+     *
+     * A box is kept only after the tracker has seen it on several frames: one answer from a model that is
+     * unsure of itself is not a label, but the same figure in the same place across frames is.
+     */
+    void startHarvest(const std::string& dir, int limit);
+    void stopHarvest();
+    int harvestSaved() const { return harvestSaved_.load(std::memory_order_relaxed); }
+
     RoiCapture& capture() { return capture_; }
     Tracker& tracker() { return tracker_; }
     Stats stats() const;
@@ -179,6 +191,8 @@ private:
     void dumpFrameIfAsked(const RoiFrame& frame);
 #endif
     void recordStats(const DetectionBatch& batch, int64_t finishedNs);
+    /// Writes one frame as training data if a harvest is running and this frame is due (see startHarvest).
+    void harvestIfDue(const RoiFrame& frame, int64_t arrivedNs);
 
     RoiCapture capture_;
     FrameThinner thinner_;
@@ -220,6 +234,12 @@ private:
     std::mutex syntheticMutex_;
     std::deque<SyntheticScene> synthetic_;
     std::atomic<bool> syntheticMode_{false};
+    std::string harvestDir_;                       ///< Where harvested frames go; empty when none is running.
+    std::atomic<int> harvestLimit_{0};
+    std::atomic<int> harvestSaved_{0};
+    int64_t harvestLastNs_ = 0;
+    std::mutex harvestMutex_;
+
     std::mutex dumpMutex_;
     std::string dumpPath_;   ///< Where the next frame is to be written; empty when none is wanted.
 

@@ -28,6 +28,19 @@ struct DecodeSpec {
     bool normalized = false;  ///< Box coordinates are fractions of the input size instead of pixels.
 };
 
+/**
+ * What a decode found, including the part that was thrown away.
+ *
+ * `topScore` is the strongest class score anywhere in the tensor, whether or not it survived the
+ * confidence threshold. On a phone that says the difference between a model that sees nobody (a low
+ * number everywhere) and one that sees somebody the settings would not act on (a high number, no
+ * detections): the first is a picture the model was not trained for, the second is a threshold.
+ */
+struct DecodeReport {
+    float topScore = 0.0f;
+    int anchors = 0;
+};
+
 /// Limits applied while decoding.
 struct DecodeParams {
     float minScore = 0.12f;  ///< Candidates below this score are dropped before anything else.
@@ -69,7 +82,7 @@ ModelProfile settleProfile(const ModelProfile& declared, const DecodeSpec& spec)
  */
 int decodeDetections(const float* data, int rows, int cols, const DecodeSpec& spec,
                      const DecodeParams& params, const ModelProfile& profile,
-                     ModelBox* out, int capacity);
+                     ModelBox* out, int capacity, DecodeReport* report = nullptr);
 
 /**
  * Converts a box from model input pixels to screen pixels.

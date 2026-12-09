@@ -246,11 +246,37 @@ ModelProfile settleProfile(const ModelProfile& declared, const DecodeSpec& spec)
     return settled;
 }
 
+/// The strongest class score in the whole tensor, under the confidence limit or not.
+float topScoreOf(const float* data, int rows, int cols, const DecodeSpec& spec) {
+    float top = 0.0f;
+    if (spec.layout == OutputLayout::kEndToEnd) {
+        for (int i = 0; i < rows; ++i) {
+            top = std::max(top, data[i * cols + 4]);
+        }
+        return top;
+    }
+    const bool channelsFirst = spec.layout == OutputLayout::kChannelsFirst;
+    const int anchors = channelsFirst ? cols : rows;
+    for (int i = 0; i < anchors; ++i) {
+        for (int c = 0; c < spec.classCount; ++c) {
+            const float score = channelsFirst ? at(data, cols, 4 + c, i) : at(data, cols, i, 4 + c);
+            top = std::max(top, score);
+        }
+    }
+    return top;
+}
+
 int decodeDetections(const float* data, int rows, int cols, const DecodeSpec& spec,
                      const DecodeParams& params, const ModelProfile& profile,
-                     ModelBox* out, int capacity) {
+                     ModelBox* out, int capacity, DecodeReport* report) {
     if (data == nullptr || out == nullptr || capacity <= 0) {
         return 0;
+    }
+    if (report != nullptr) {
+        report->topScore = topScoreOf(data, rows, cols, spec);
+        report->anchors = spec.layout == OutputLayout::kChannelsFirst || spec.layout == OutputLayout::kRowsFirst
+                              ? (spec.layout == OutputLayout::kChannelsFirst ? cols : rows)
+                              : rows;
     }
 
     CandidateList candidates;
@@ -310,8 +336,10 @@ void decodeIntoBatch(const float* data, int rows, int cols, const DecodeSpec& sp
                      const ModelProfile& profile, const RoiRect& roi, const CaptureGeometry& geometry,
                      DetectionBatch* batch) {
     ModelBox boxes[kMaxDetections];
-    const int count = decodeDetections(data, rows, cols, spec, params, profile, boxes, kMaxDetections);
+    DecodeReport report;
+    const int count = decodeDetections(data, rows, cols, spec, params, profile, boxes, kMaxDetections, &report);
     batch->count = count;
+    batch->topScore = report.topScore;
     for (int i = 0; i < count; ++i) {
         batch->detections[i] = mapToScreen(boxes[i], roi, geometry, params.modelSize);
     }

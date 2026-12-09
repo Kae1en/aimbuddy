@@ -15,6 +15,8 @@ namespace aimbuddy {
 struct DetectionBatch {
     Detection detections[kMaxDetections];
     int count = 0;
+    /// The strongest class score anywhere in the model's output, under the confidence limit or not.
+    float topScore = 0.0f;
     ScanRegion scanned;          ///< The part of the screen the detector examined.
     int64_t captureNs = 0;       ///< When the frame was on screen (steady clock).
     float inferenceMs = 0.0f;    ///< Time spent in preprocessing, the network and decoding.

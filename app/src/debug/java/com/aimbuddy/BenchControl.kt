@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import java.io.File
 
 /**
  * Debug-build only: lets a shell on the phone drive the assist without touching the screen.
@@ -57,6 +58,21 @@ class BenchControl : BroadcastReceiver() {
                     Log.i(TAG, "self-test started, assist on")
                 }
 
+                // Keeps the frames the model was shown as training data: one round of play becomes the next
+                // model's training set, with the boxes the tracker was sure of as the labels.
+                ACTION_HARVEST -> {
+                    if (intent.getBooleanExtra("stop", false)) {
+                        DebugHooks.stopHarvest()
+                        Log.i(TAG, "harvest stopped")
+                    } else {
+                        val limit = intent.getIntExtra("limit", 60)
+                        val where = intent.getStringExtra("dir") ?: "$dir/harvest"
+                        File(where).mkdirs()
+                        DebugHooks.startHarvest(where, limit)
+                        Log.i(TAG, "harvest started in $where, limit $limit")
+                    }
+                }
+
                 ACTION_DUMP -> {
                     DebugHooks.dumpFrame("$dir/frame.ppm")
                     Log.i(TAG, "frame dumped to $dir/frame.ppm")
@@ -76,5 +92,6 @@ class BenchControl : BroadcastReceiver() {
         const val ACTION_DUMP = "com.aimbuddy.bench.DUMP"
         const val ACTION_SYNTHETIC = "com.aimbuddy.bench.SYNTHETIC"
         const val ACTION_SELFTEST = "com.aimbuddy.bench.SELFTEST"
+        const val ACTION_HARVEST = "com.aimbuddy.bench.HARVEST"
     }
 }

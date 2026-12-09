@@ -21,6 +21,14 @@ object DebugHooks {
     @JvmStatic
     external fun dumpFrame(path: String)
 
+    /** Keeps the frames the model was shown, with the boxes the tracker confirmed, into [dir] as training data, at most [limit] frames. */
+    @JvmStatic
+    external fun startHarvest(dir: String, limit: Int)
+
+    /** Stops keeping frames. */
+    @JvmStatic
+    external fun stopHarvest()
+
     /** Starts keeping a row for every aim step (what the controller saw, decided and believed) and for every measured slide of the picture. */
     @JvmStatic
     external fun startTrace()

@@ -525,6 +525,16 @@ JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_dumpFrame(JNIEnv* env, jclas
     g_pipeline.requestFrameDump(toStdString(env, path));
 }
 
+/** @brief Keeps the frames the model was shown, with the boxes the tracker confirmed, as training data for the next round. */
+JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_startHarvest(JNIEnv* env, jclass /* clazz */, jstring dir, jint limit) {
+    g_pipeline.startHarvest(toStdString(env, dir), static_cast<int>(limit));
+}
+
+/** @brief Stops the harvest. */
+JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_stopHarvest(JNIEnv* /* env */, jclass /* clazz */) {
+    g_pipeline.stopHarvest();
+}
+
 /** @brief Starts keeping a row for every aim step and for every measured slide of the picture. */
 JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_startTrace(JNIEnv* /* env */, jclass /* clazz */) {
     g_aimLoop.startTrace();

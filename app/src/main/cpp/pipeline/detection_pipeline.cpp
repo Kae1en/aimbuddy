@@ -247,6 +247,125 @@ void DetectionPipeline::measureCameraMotion(const RoiFrame& frame) {
     lastFrameNs_ = frame.captureTimeNs;
 }
 
+/// Writes a square RGBA picture as a binary PPM (RGB, no alpha). Returns false if it could not be written.
+static bool writePpm(const std::string& path, const std::vector<uint8_t>& rgba, int side) {
+    FILE* file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) {
+        return false;
+    }
+    std::fprintf(file, "P6\n%d %d\n255\n", side, side);
+    std::vector<uint8_t> row(static_cast<size_t>(side) * 3);
+    for (int y = 0; y < side; ++y) {
+        const uint8_t* source = rgba.data() + static_cast<size_t>(y) * side * 4;
+        for (int x = 0; x < side; ++x) {
+            row[x * 3] = source[x * 4];
+            row[x * 3 + 1] = source[x * 4 + 1];
+            row[x * 3 + 2] = source[x * 4 + 2];
+        }
+        std::fwrite(row.data(), 1, row.size(), file);
+    }
+    std::fclose(file);
+    return true;
+}
+
+void DetectionPipeline::startHarvest(const std::string& dir, int limit) {
+    {
+        std::lock_guard<std::mutex> lock(harvestMutex_);
+        harvestDir_ = dir;
+        harvestLastNs_ = 0;
+    }
+    harvestSaved_.store(0, std::memory_order_relaxed);
+    harvestLimit_.store(std::max(limit, 0), std::memory_order_relaxed);
+    LOGI("Harvesting frames into %s, at most %d", dir.c_str(), limit);
+}
+
+void DetectionPipeline::stopHarvest() {
+    std::string dir;
+    {
+        std::lock_guard<std::mutex> lock(harvestMutex_);
+        dir.swap(harvestDir_);
+    }
+    if (!dir.empty()) {
+        LOGI("Harvest stopped after %d frames", harvestSaved_.load(std::memory_order_relaxed));
+    }
+    harvestLimit_.store(0, std::memory_order_relaxed);
+}
+
+/// A second between kept frames is plenty: consecutive frames of one second of play are near copies, and the
+/// point of the harvest is the variety of the fight, not its frame rate.
+static constexpr int64_t kHarvestIntervalNs = 900'000'000LL;
+
+void DetectionPipeline::harvestIfDue(const RoiFrame& frame, int64_t arrivedNs) {
+    std::string dir;
+    {
+        std::lock_guard<std::mutex> lock(harvestMutex_);
+        if (harvestDir_.empty()) {
+            return;
+        }
+        if (arrivedNs - harvestLastNs_ < kHarvestIntervalNs) {
+            return;
+        }
+        if (harvestSaved_.load(std::memory_order_relaxed) >= harvestLimit_.load(std::memory_order_relaxed)) {
+            return;
+        }
+        harvestLastNs_ = arrivedNs;
+        dir = harvestDir_;
+    }
+    if (frame.roi.side <= 0 || frame.rgba.size() < static_cast<size_t>(frame.roi.side) * frame.roi.side * 4) {
+        return;
+    }
+
+    // Only figures the tracker has kept across several frames are labels: one answer from a model that is
+    // unsure of itself is not ground truth, the same figure in the same place across frames is.
+    TrackView views[kMaxTracks];
+    const int count = tracker_.snapshot(arrivedNs, views, kMaxTracks, true);
+    const float screenPerCapture = frame.geometry.screenPerCapture();
+    const float side = static_cast<float>(frame.roi.side);
+    std::string line;
+    int kept = 0;
+    for (int i = 0; i < count; ++i) {
+        const TrackView& view = views[i];
+        if (view.phase != TrackPhase::kTracked || view.hits < 3 || view.opacity < 0.5f) {
+            continue;
+        }
+        // In pixels of the region the model reads, which is what the label is relative to.
+        const float cx = (view.centerX / screenPerCapture - static_cast<float>(frame.roi.x)) / side;
+        const float cy = (view.centerY / screenPerCapture - static_cast<float>(frame.roi.y)) / side;
+        const float w = view.width / screenPerCapture / side;
+        const float h = view.height / screenPerCapture / side;
+        if (!(cx > 0.02f && cx < 0.98f && cy > 0.02f && cy < 0.98f)) {
+            continue;   // cut off by the region: its box is not the figure's box
+        }
+        if (w <= 0.0f || h <= 0.0f || w > 0.98f || h > 0.98f) {
+            continue;
+        }
+        char box[96];
+        std::snprintf(box, sizeof(box), ",%d,%.5f,%.5f,%.5f,%.5f", view.classId, cx, cy, w, h);
+        line += box;
+        ++kept;
+    }
+    if (kept == 0) {
+        // A frame with nothing on it teaches nothing but would still cost storage and a pass of the trainer.
+        // What it does teach is where the model was blind, and that is measured by its top score instead.
+        return;
+    }
+
+    char name[64];
+    std::snprintf(name, sizeof(name), "/%013lld.ppm", static_cast<long long>(frame.captureTimeNs / 1'000'000));
+    const std::string path = dir + name;
+    if (!writePpm(path, frame.rgba, frame.roi.side)) {
+        LOGE("Could not write the harvested frame to %s", path.c_str());
+        return;
+    }
+    FILE* index = std::fopen((dir + "/labels.csv").c_str(), "a");
+    if (index == nullptr) {
+        return;
+    }
+    std::fprintf(index, "%s,%d,%d%s\n", name + 1, frame.roi.side, kept, line.c_str());
+    std::fclose(index);
+    harvestSaved_.fetch_add(1, std::memory_order_relaxed);
+}
+
 #ifdef AIMBUDDY_DEBUG_HOOKS
 void DetectionPipeline::requestFrameDump(const std::string& path) {
     std::lock_guard<std::mutex> lock(dumpMutex_);
@@ -263,25 +382,11 @@ void DetectionPipeline::dumpFrameIfAsked(const RoiFrame& frame) {
     if (path.empty()) {
         return;
     }
-    FILE* file = std::fopen(path.c_str(), "wb");
-    if (file == nullptr) {
+    if (!writePpm(path, frame.rgba, frame.roi.side)) {
         LOGE("Could not write the frame to %s", path.c_str());
         return;
     }
-    const int side = frame.roi.side;
-    std::fprintf(file, "P6\n%d %d\n255\n", side, side);
-    std::vector<uint8_t> row(static_cast<size_t>(side) * 3);
-    for (int y = 0; y < side; ++y) {
-        const uint8_t* source = frame.rgba.data() + static_cast<size_t>(y) * side * 4;
-        for (int x = 0; x < side; ++x) {
-            row[x * 3] = source[x * 4];
-            row[x * 3 + 1] = source[x * 4 + 1];
-            row[x * 3 + 2] = source[x * 4 + 2];
-        }
-        std::fwrite(row.data(), 1, row.size(), file);
-    }
-    std::fclose(file);
-    LOGI("Wrote the %dx%d frame to %s", side, side, path.c_str());
+    LOGI("Wrote the %dx%d frame to %s", frame.roi.side, frame.roi.side, path.c_str());
 }
 
 void DetectionPipeline::feedSynthetic(const Detection* detections, int count, int64_t sceneNs) {
@@ -463,7 +568,7 @@ void DetectionPipeline::recordStats(const DetectionBatch& batch, int64_t finishe
         for (int i = 0; i < batch.count; ++i) {
             bestScore = std::max(bestScore, batch.detections[i].score);
         }
-        LOGI("Last frame: %d detections, best score %.2f", batch.count, bestScore);
+        LOGI("Last frame: %d detections, best score %.2f, model top %.3f", batch.count, bestScore, batch.topScore);
         if (cameraMotion_ != nullptr) {
             float slidePx = 0.0f;
             float quality = 0.0f;
@@ -565,6 +670,7 @@ void DetectionPipeline::run() {
         }
         const int64_t arrivedNs = steadyNowNs();
         tracker_.update(batch.detections, batch.count, batch.captureNs, &batch.scanned, arrivedNs);
+        harvestIfDue(*frame, arrivedNs);
         if (observer_) {
             observer_(batch);
         }
