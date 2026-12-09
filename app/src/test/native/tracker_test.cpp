@@ -742,7 +742,11 @@ TEST(tracker_thresholds_follow_the_confidence_setting) {
     CHECK(high.lowScore <= high.highScore && high.highScore <= high.birthScore);
     CHECK(high.showTentativeScore >= high.birthScore);
     CHECK(aimbuddy::TrackerConfig::forConfidence(5.0f).birthScore <= 0.95f);   // out of range values are clamped
-    CHECK(aimbuddy::TrackerConfig::forConfidence(-1.0f).birthScore >= 0.20f);
+    CHECK(aimbuddy::TrackerConfig::forConfidence(-1.0f).birthScore >= 0.05f);   // and never below what a score can be
+    // The setting is the birth score: a model whose scores on this phone sit low must still be able to start a
+    // target, which is what the old floor of 0.20 overruled.
+    CHECK(aimbuddy::TrackerConfig::forConfidence(0.10f).birthScore == 0.10f);
+    CHECK(aimbuddy::TrackerConfig::forConfidence(0.10f).lowScore > 0.0f);
 }
 
 TEST(tracker_keeps_the_identity_of_a_target_whose_box_jumps_away) {

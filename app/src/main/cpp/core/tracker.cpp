@@ -86,11 +86,16 @@ bool isUsable(const Detection& d) {
 }  // namespace
 
 TrackerConfig TrackerConfig::forConfidence(float confidence) {
-    const float birth = std::max(0.20f, std::min(confidence, 0.95f));
+    // The player's confidence is the score a new target needs, and nothing else. There used to be a floor of
+    // 0.20 under it, which quietly overruled any setting below that: a model whose scores on this phone sit
+    // between 0.10 and 0.20 - the same model at home on its own crops - could not start a target at all, and
+    // the screen said "0 detections" as if it had seen nobody. What keeps a weak reading honest is not the
+    // floor but the three matches the tracker asks for before it calls a target real.
+    const float birth = std::max(0.05f, std::min(confidence, 0.95f));
     TrackerConfig config;
     config.birthScore = birth;
-    config.highScore = std::max(0.20f, birth - 0.10f);
-    config.lowScore = std::max(0.10f, std::min(birth * 0.30f, 0.20f));
+    config.highScore = std::max(0.04f, birth - 0.10f);
+    config.lowScore = std::max(0.03f, std::min(birth * 0.30f, 0.20f));
     config.showTentativeScore = std::min(0.97f, birth + 0.40f);
     return config;
 }
