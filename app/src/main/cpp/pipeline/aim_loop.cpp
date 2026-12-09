@@ -226,6 +226,11 @@ PlayerInput AimLoop::readPlayer(int64_t nowNs) {
     if (playSink_) {
         playSink_(player.carrying);
     }
+    // And the camera model is told how fast that finger is going, because a window with the player's thumb
+    // off the glass is the only window in which a slide can be attributed to the game rather than to a hand.
+    if (motion_ != nullptr) {
+        motion_->notePlayerLook(nowNs, report.activity.rightPxS);
+    }
     return player;
 }
 

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../core/external_pull.h"
 #include "../core/own_character.h"
 #include "../utils/logger.h"
 
@@ -657,6 +658,13 @@ void DetectionPipeline::recordStats(const DetectionBatch& batch, int64_t finishe
                 LOGI("Camera: scene slid %.1f px a look on average (measurement quality %.2f, %d looks, %.1f ms each, %.1f ms at most); response gain %.2f/%.2f, delay %.0f ms, confidence %.2f",
                      slidePx, quality, frames, lookMs, worstLookMs, response.gainX, response.gainY, response.delayS * 1000.0f,
                      cameraMotion_->confidence());
+                // What the game does to the camera on its own. Free Fire's own aim assist shows up here and
+                // nowhere else, and a figure near zero says it is off or doing nothing.
+                const ExternalPull::Estimate pull = cameraMotion_->externalPull();
+                if (pull.samples > 0) {
+                    LOGI("Game pull: the camera slid %.0f px/s on its own over %d untouched windows (x %.0f, y %.0f, confidence %.2f)",
+                         pull.magnitude, pull.samples, pull.speedX, pull.speedY, pull.confidence);
+                }
             }
         }
         lastLogNs_ = finishedNs;

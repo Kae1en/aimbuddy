@@ -152,6 +152,18 @@ void CameraMotion::addMeasurement(int64_t fromNs, int64_t toNs, float dx, float 
         return;
     }
     measured_.add(fromNs, toNs, dx, dy);
+    // A window nobody was touching the camera in: the player's look finger was off the glass and the
+    // assist's own carried step was zero, so whatever the scene slid was the game moving it. Free
+    // Fire's own aim assist is the one thing known to do that, and this is the only place it shows.
+    if (externalPull_.playerWasStill(fromNs)) {
+        float fingerX = 0.0f;
+        float fingerY = 0.0f;
+        fingers_.landedBetween(current_.delayS, fromNs, toNs, &fingerX, &fingerY);
+        if (std::fabs(fingerX) <= ExternalPull::kStillTravelPx &&
+            std::fabs(fingerY) <= ExternalPull::kStillTravelPx) {
+            externalPull_.addSample(fromNs, toNs, dx, dy, quality);
+        }
+    }
     if (!learn_) {
         return;
     }
@@ -317,7 +329,18 @@ void CameraMotion::clear() {
     fingers_.clear();
     measured_.clear();
     estimator_.reset();
+    externalPull_.reset();
     lastEstimateNs_ = 0;
+}
+
+void CameraMotion::notePlayerLook(int64_t nowNs, float speedPxS) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    externalPull_.notePlayerLook(nowNs, speedPxS);
+}
+
+ExternalPull::Estimate CameraMotion::externalPull() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return externalPull_.estimate();
 }
 
 }  // namespace aimbuddy

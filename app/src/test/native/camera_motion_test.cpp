@@ -312,3 +312,48 @@ TEST(camera_motion_does_not_count_the_assists_own_slide_as_the_players_turn) {
     motion.shiftBetween(30 * 33 * kMs, 30 * 33 * kMs + 100 * kMs, &dx, &dy);
     CHECK_NEAR(dx, 0.0, 0.5);   // nothing more is coming: the finger stopped
 }
+
+// The game's own pull is only measurable in a window where neither hand was on the camera: a slide
+// there cannot have been caused by the player or by the assist, so it is the game turning the camera.
+TEST(camera_motion_blames_the_game_only_when_both_hands_are_still) {
+    CameraMotion motion;
+    motion.setPrior(CameraResponse{}, true);
+
+    // Ten windows of 100 ms in which the scene slid 4 px with no finger logged and the player still.
+    int64_t t = 1'000 * kMs;
+    for (int i = 0; i < 10; ++i) {
+        motion.notePlayerLook(t - 100 * kMs, 0.0f);
+        motion.addMeasurement(t - 100 * kMs, t, 4.0f, 0.0f, 1.0f);
+        t += 100 * kMs;
+    }
+    const ExternalPull::Estimate pull = motion.externalPull();
+    CHECK(pull.samples == 10);
+    CHECK(pull.speedX > 30.0f && pull.speedX < 50.0f);   // 4 px per 100 ms
+}
+
+// With the player's thumb dragging, the same slide is the player's turning and says nothing about the game.
+TEST(camera_motion_does_not_blame_the_game_while_the_player_drags) {
+    CameraMotion motion;
+    motion.setPrior(CameraResponse{}, true);
+    int64_t t = 1'000 * kMs;
+    for (int i = 0; i < 10; ++i) {
+        motion.notePlayerLook(t - 50 * kMs, 600.0f);   // the thumb is moving fast
+        motion.addMeasurement(t - 100 * kMs, t, 4.0f, 0.0f, 1.0f);
+        t += 100 * kMs;
+    }
+    CHECK(motion.externalPull().samples == 0);
+}
+
+// A slide the assist's own carried step explains is the assist's doing, not the game's.
+TEST(camera_motion_does_not_blame_the_game_for_its_own_step) {
+    CameraMotion motion;
+    motion.setPrior(CameraResponse{}, true);
+    int64_t t = 1'000 * kMs;
+    for (int i = 0; i < 10; ++i) {
+        motion.notePlayerLook(t - 100 * kMs, 0.0f);
+        motion.recordFinger(t - 100 * kMs, 100 * kMs, 30.0f, 0.0f);   // the assist is dragging
+        motion.addMeasurement(t - 100 * kMs, t, -45.0f, 0.0f, 1.0f);
+        t += 100 * kMs;
+    }
+    CHECK(motion.externalPull().samples == 0);
+}

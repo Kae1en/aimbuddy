@@ -6,6 +6,7 @@
 
 #include "camera_response.h"
 #include "ego_motion.h"
+#include "external_pull.h"
 #include "finger_log.h"
 #include "measured_motion.h"
 #include "response_estimator.h"
@@ -88,6 +89,16 @@ public:
     /// Forgets the recorded moves and measurements; what was learned about the response stays.
     void clear();
 
+    /**
+     * Tells the camera model how fast the player's own look finger is going, as the touch helper
+     * reports it. A look finger the player has taken off the glass is what makes a window of slide
+     * measurable as the game's own doing; see ExternalPull.
+     */
+    void notePlayerLook(int64_t nowNs, float speedPxS);
+
+    /// How fast the game turns the camera on its own, from the windows where nobody was touching it.
+    ExternalPull::Estimate externalPull() const;
+
 private:
     void modelShift(int64_t fromNs, int64_t toNs, float* dx, float* dy) const;
 
@@ -99,6 +110,7 @@ private:
     FingerLog fingers_;
     MeasuredMotion measured_;
     ResponseEstimator estimator_;
+    ExternalPull externalPull_;
 
     CameraResponse prior_;
     CameraResponse current_;
