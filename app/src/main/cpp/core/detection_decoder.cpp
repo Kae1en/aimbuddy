@@ -227,10 +227,20 @@ int inferInputSize(int anchors) {
     constexpr int kSmallestInput = 64;
     constexpr int kLargestInput = 1280;
     constexpr int kStride = 32;
-    for (int size = kSmallestInput; size <= kLargestInput; size += kStride) {
-        const int expected = (size / 8) * (size / 8) + (size / 16) * (size / 16) + (size / 32) * (size / 32);
-        if (expected == anchors) {
-            return size;
+    // Two grids are in the wild: the stock three branches at strides 8, 16 and 32, and the small-object
+    // build with an extra branch at stride 4 (four times the anchors at the same input size). The three
+    // branch count is tried first; the two never agree on a count, so the order costs nothing.
+    for (const int firstStride : {8, 4}) {
+        const int branches = firstStride == 8 ? 3 : 4;
+        for (int size = kSmallestInput; size <= kLargestInput; size += kStride) {
+            int expected = 0;
+            for (int i = 0; i < branches; ++i) {
+                const int cells = size / (firstStride << i);
+                expected += cells * cells;
+            }
+            if (expected == anchors) {
+                return size;
+            }
         }
     }
     return 0;

@@ -364,6 +364,8 @@ TEST(input_size_follows_from_the_anchor_count) {
     CHECK(inferInputSize(2100) == 320);
     CHECK(inferInputSize(3549) == 416);
     CHECK(inferInputSize(8400) == 640);
+    CHECK(inferInputSize(8500) == 320);   // the p2 build: stride-4 branch, four grid levels
+    CHECK(inferInputSize(5440) == 256);   // p2 at 256 px
     CHECK(inferInputSize(100) == 0);
     CHECK(inferInputSize(0) == 0);
 }
