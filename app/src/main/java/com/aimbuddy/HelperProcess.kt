@@ -48,7 +48,7 @@ class HelperProcess(private val process: Process, private val noteLine: (String)
         try {
             stream.bufferedReader().forEachLine { line ->
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, line)   // the helper runs with --verbose in debug builds
+                    Log.i(TAG, line)   // the helper runs with --verbose in debug builds
                 }
                 synchronized(lock) {
                     lines.addLast(line)
