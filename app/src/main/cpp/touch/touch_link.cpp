@@ -227,6 +227,11 @@ void TouchLink::aimUp() {
     sendLocked(makeRequest(Request::kAimUp));
 }
 
+void TouchLink::aimBias(float dx, float dy) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    sendLocked(makeAimRequest(Request::kAimBias, dx, dy));
+}
+
 void TouchLink::ping() {
     std::lock_guard<std::mutex> lock(mutex_);
     sendLocked(makeRequest(Request::kPing));

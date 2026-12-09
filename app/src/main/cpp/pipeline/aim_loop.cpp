@@ -215,16 +215,32 @@ PlayerInput AimLoop::readPlayer(int64_t nowNs) {
     return player;
 }
 
+/// Hands the step the controller planned to the touch helper, which carries the player's own look finger by it.
+///
+/// The assist has no finger of its own. A touchscreen that gets a second pointer on the half of the screen the
+/// camera is turned on is a second thumb on the same camera: the player's own turn is cut in half, and a touch that
+/// begins and ends inside a frame is a tap, which the game reads as a shot. Carrying the player's finger instead
+/// leaves one pointer, one thumb and one camera, and no touch ever begins or ends here — the game cannot tell the
+/// assist was there, because nothing on the screen changed except where the thumb was already going.
 void AimLoop::sendOutput(const AimOutput& output) {
     switch (output.action) {
         case AimAction::kTouchDown:
-            link_->aimDown(output.x, output.y);
+            sentFingerX_ = output.x;
+            sentFingerY_ = output.y;
             break;
-        case AimAction::kTouchMove:
-            link_->aimMove(output.x, output.y);
+        case AimAction::kTouchMove: {
+            const float dx = output.x - sentFingerX_;
+            const float dy = output.y - sentFingerY_;
+            sentFingerX_ = output.x;
+            sentFingerY_ = output.y;
+            if (dx != 0.0f || dy != 0.0f) {
+                link_->aimBias(dx, dy);
+            }
             break;
+        }
         case AimAction::kTouchUp:
-            link_->aimUp();
+            // Nothing to lift: the run ended, the player's finger was never the app's. The helper drops the carried
+            // offset by itself when the player's finger leaves the look area.
             break;
         case AimAction::kNone:
             break;

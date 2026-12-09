@@ -67,8 +67,10 @@ void TouchMux::startContact(int slot, int32_t realId) {
         if (code == kAbsMtTrackingId || !info_.axis(code).present || !realKnown_[slot][index]) {
             continue;
         }
-        if (!contact.known[index] || contact.values[index] != realValues_[slot][index]) {
-            writeAxis(slot, code, realValues_[slot][index]);
+        const int32_t value = isPositionAxis(code) && isLookContact(slot) ? carried(realValues_[slot][index], code)
+                                                                        : realValues_[slot][index];
+        if (!contact.known[index] || contact.values[index] != value) {
+            writeAxis(slot, code, value);
         }
     }
 }
@@ -80,6 +82,9 @@ void TouchMux::endContact(int slot) {
     contact.active = false;
     contact.trackingId = -1;
     contact.outputId = -1;
+    if (!hasLookContact()) {
+        clearBias();   // nothing to carry: a standing offset would only jump the next finger
+    }
 }
 
 bool TouchMux::outputIdInUse(int32_t id) const {
@@ -176,7 +181,106 @@ void TouchMux::applyRealAxis(uint16_t code, int32_t value) {
     learnContactStyle(code, value);
     realValues_[slot][axisIndex(code)] = value;
     realKnown_[slot][axisIndex(code)] = true;
-    writeAxis(slot, code, value);
+    // The player's look finger is carried: the game is told it has moved a little further than it has, which turns
+    // the camera without a finger of the app's ever touching the glass.
+    writeAxis(slot, code, isPositionAxis(code) && isLookContact(slot) ? carried(value, code) : value);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Carrying the player's look finger
+// ---------------------------------------------------------------------------------------------
+
+void TouchMux::setLookArea(int32_t minX, int32_t maxX, int32_t minY, int32_t maxY) {
+    lookMinX_ = std::min(minX, maxX);
+    lookMaxX_ = std::max(minX, maxX);
+    lookMinY_ = std::min(minY, maxY);
+    lookMaxY_ = std::max(minY, maxY);
+    hasLookArea_ = lookMaxX_ > lookMinX_ && lookMaxY_ > lookMinY_;
+    if (!hasLookArea_ || !hasLookContact()) {
+        clearBias();
+    }
+}
+
+bool TouchMux::isPositionAxis(uint16_t code) const {
+    return code == kAbsMtPositionX || code == kAbsMtPositionY;
+}
+
+/// True when the contact in `slot` is the player's and sits where a finger steers the camera. The position asked
+/// of is the real screen's, not the carried one, so carrying a finger never moves it out of the area it is in.
+bool TouchMux::isLookContact(int slot) const {
+    if (!hasLookArea_ || slot < 0 || slot >= info_.slotCount) {
+        return false;
+    }
+    const Contact& contact = contacts_[slot];
+    if (!contact.active) {
+        return false;
+    }
+    const int indexX = axisIndex(kAbsMtPositionX);
+    const int indexY = axisIndex(kAbsMtPositionY);
+    if (!realKnown_[slot][indexX] || !realKnown_[slot][indexY]) {
+        return false;
+    }
+    const int32_t x = realValues_[slot][indexX];
+    const int32_t y = realValues_[slot][indexY];
+    return x >= lookMinX_ && x <= lookMaxX_ && y >= lookMinY_ && y <= lookMaxY_;
+}
+
+bool TouchMux::hasLookContact() const {
+    for (int slot = 0; slot < info_.slotCount; ++slot) {
+        if (isLookContact(slot)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int32_t TouchMux::carried(int32_t value, uint16_t code) const {
+    const AxisRange& range = info_.axis(code);
+    int32_t limit = static_cast<int32_t>((range.maximum - range.minimum) / 8);
+    if (limit < 1) {
+        limit = 1;
+    }
+    const int32_t bias = std::clamp(code == kAbsMtPositionX ? biasX_ : biasY_, -limit, limit);
+    return value + bias;
+}
+
+void TouchMux::addBias(int32_t dxRaw, int32_t dyRaw) {
+    if (!hasLookArea_) {
+        return;
+    }
+    // A carried finger that ran into the edge of the area would stop turning the camera, so the offset is kept well
+    // inside it. Running out of room is not an error: the error stays, and the next steps ask for the rest.
+    const AxisRange& rangeX = info_.axis(kAbsMtPositionX);
+    const AxisRange& rangeY = info_.axis(kAbsMtPositionY);
+    const int32_t limitX = std::max((rangeX.maximum - rangeX.minimum) / 8, 1);
+    const int32_t limitY = std::max((rangeY.maximum - rangeY.minimum) / 8, 1);
+    biasX_ = std::clamp(biasX_ + dxRaw, -limitX, limitX);
+    biasY_ = std::clamp(biasY_ + dyRaw, -limitY, limitY);
+    carryLookContacts();
+}
+
+void TouchMux::clearBias() {
+    biasX_ = 0;
+    biasY_ = 0;
+}
+
+/// Sends the carried position of every look finger that is down, so an offset that changed while the player held
+/// still still turns the camera.
+void TouchMux::carryLookContacts() {
+    const int indexX = axisIndex(kAbsMtPositionX);
+    const int indexY = axisIndex(kAbsMtPositionY);
+    bool wroteAny = false;
+    for (int slot = 0; slot < info_.slotCount; ++slot) {
+        if (!isLookContact(slot)) {
+            continue;
+        }
+        writeAxis(slot, kAbsMtPositionX, clampToAxis(kAbsMtPositionX, carried(realValues_[slot][indexX], kAbsMtPositionX)));
+        writeAxis(slot, kAbsMtPositionY, clampToAxis(kAbsMtPositionY, carried(realValues_[slot][indexY], kAbsMtPositionY)));
+        wroteAny = true;
+    }
+    if (wroteAny) {
+        finishFrame();
+    }
 }
 
 void TouchMux::learnContactStyle(uint16_t code, int32_t value) {
@@ -397,6 +501,7 @@ void TouchMux::releaseAll() {
     if (lifted) {
         finishFrame();
     }
+    clearBias();
 }
 
 }  // namespace aimbuddy::touch

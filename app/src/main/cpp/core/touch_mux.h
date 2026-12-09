@@ -111,6 +111,23 @@ public:
     /// Catches up with the real screen's current contacts after events were dropped.
     void resync(const ContactSnapshot& snapshot);
 
+    /// The part of the screen a finger steers the camera with, in the real screen's raw units: the right half of a
+    /// phone held sideways. Fingers put down outside it are the stick and the buttons and are never carried.
+    void setLookArea(int32_t minX, int32_t maxX, int32_t minY, int32_t maxY);
+
+    /// Carries the player's own look finger by this much, in raw units, from now on. The game reads a camera turn
+    /// from how far the finger moved, not from where it is, so a standing offset costs nothing: it is added to the
+    /// position of every event the look finger sends, and its moves stay its own. No finger of the app's is put
+    /// down, so no touch begins or ends here and nothing on the screen can read one as a tap.
+    void addBias(int32_t dxRaw, int32_t dyRaw);
+
+    /// Drops the standing offset. Nothing is sent to the game, so the picture does not turn: it is only that the
+    /// next finger's moves start from where the game already is.
+    void clearBias();
+
+    /// True when a finger the player has on the look area is down and can be carried.
+    bool hasLookContact() const;
+
     /// Puts one of the app's fingers down at a position given in the real screen's units.
     void fingerDown(ExtraFinger finger, int32_t x, int32_t y);
     /// Slides one of the app's fingers to a new position; puts it down first if it is up.
@@ -177,6 +194,12 @@ private:
     void applyRealAxis(uint16_t code, int32_t value);
     void learnContactStyle(uint16_t code, int32_t value);
 
+    // Carrying the player's look finger.
+    bool isLookContact(int slot) const;
+    bool isPositionAxis(uint16_t code) const;
+    int32_t carried(int32_t value, uint16_t code) const;
+    void carryLookContacts();
+
     // The app's fingers.
     void submit(const FingerCommand& command);
     void flushQueued();
@@ -203,6 +226,15 @@ private:
     bool realFrameCut_ = false;    ///< Lost events cut a group short after part of it was passed on.
     bool needsResync_ = false;
     int32_t lastPickedId_ = 0;     ///< The last id given out by nextFreeOutputId(); the next search starts after it.
+
+    /// The look area, in raw units. Empty until the helper has said where the display is.
+    int32_t lookMinX_ = 0;
+    int32_t lookMaxX_ = 0;
+    int32_t lookMinY_ = 0;
+    int32_t lookMaxY_ = 0;
+    bool hasLookArea_ = false;
+    int32_t biasX_ = 0;            ///< How far, in raw units, the look finger is carried from where the player holds it.
+    int32_t biasY_ = 0;
 
     static constexpr int kMaxQueued = 16;
     std::array<FingerCommand, kMaxQueued> queued_{};

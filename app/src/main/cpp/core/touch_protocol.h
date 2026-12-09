@@ -36,6 +36,7 @@ enum class Request : uint8_t {
     kPanel = 11,     ///< a: panel width, b: panel height, in pixels as the panel was built (portrait for a phone). Sent before kConfigure.
     kFireDown = 12,  ///< a, b: position (float bits) in display pixels of the finger that presses the fire button.
     kFireUp = 13,    ///< Lift the fire finger. Sent again after a lift, since a request the helper cannot take is dropped.
+    kAimBias = 14,   ///< a, b: how far to carry the player's own look finger, in display pixels, as floats.
 };
 
 /// What the helper tells the app.

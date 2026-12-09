@@ -40,7 +40,7 @@ struct Settings {
     // --- Detection ---
     float confidence = 0.5f;              ///< Lowest detector confidence that starts a target.
     // Bench fork: 420 rather than 300, so a fight at mid range is inside the picture the model is shown.
-    float detectionZoneRadius = 420.0f;   ///< Pixels around the crosshair the detector looks at.
+    float detectionZoneRadius = 260.0f;   ///< Pixels around the crosshair the detector looks at.
     int detector = 0;                     ///< What finds the targets: 0 the detection model, 1 a colour (experimental; needs no model). Read when the assist starts.
     bool colourLearned = false;           ///< A colour to look for has been learned, so the colour detector has something to find.
     float colourHue = 0.0f;               ///< The colour's hue in degrees, 0 to 360.

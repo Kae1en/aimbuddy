@@ -157,6 +157,8 @@ private:
     bool loggedSteering_ = false;                                              ///< ...and about the player steering the camera.
 
     std::atomic<int64_t> displayChangedNs_{0};   ///< When the display last changed shape (steady clock).
+    float sentFingerX_ = 0.0f;                   ///< The finger position the controller asked for last, so a step can
+    float sentFingerY_ = 0.0f;                   ///< be taken from it and carried by the player's own look finger.
     std::atomic<bool> fingerDown_{false};
     std::atomic<bool> fireDown_{false};
     std::atomic<int> lockedTrack_{-1};

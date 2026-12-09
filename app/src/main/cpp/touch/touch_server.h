@@ -97,6 +97,10 @@ private:
     bool handleRequest(const protocol::RequestPacket& packet);
     bool handleLogin(const protocol::RequestPacket& packet);
     void handleFinger(const protocol::RequestPacket& packet);
+    void handleBias(const protocol::RequestPacket& packet);
+    /// Where the finger that steers the camera lives, in raw units, for the multiplexer to carry.
+    void tellMuxWhereTheLookAreaIs();
+    void displayDeltaToRaw(float dx, float dy, int32_t* rawX, int32_t* rawY) const;
     void send(const protocol::ReportPacket& packet);
     void sendStatus(protocol::State state, protocol::Reason reason = protocol::Reason::kNone);
 

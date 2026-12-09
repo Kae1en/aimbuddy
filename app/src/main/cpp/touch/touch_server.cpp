@@ -509,6 +509,9 @@ bool TouchServer::handleRequest(const RequestPacket& packet) {
         case Request::kFireUp:
             handleFinger(packet);
             break;
+        case Request::kAimBias:
+            handleBias(packet);
+            break;
         case Request::kPing:
             break;   // arriving is the whole message: lastRequestNs_ was refreshed
         case Request::kQuit:
@@ -544,6 +547,75 @@ void TouchServer::handleFinger(const RequestPacket& packet) {
         }
     }
     checkVirtualDevice();
+}
+
+/// Carries the player's own look finger by the step the aim asked for. Nothing touches the glass: the offset is
+/// added to the player's finger's own events, so the camera turns as if the thumb had moved a little further, and
+/// the game sees no second finger to read as a tap or as another stick.
+void TouchServer::handleBias(const RequestPacket& packet) {
+    if (phase_ != Phase::kMerging || !display_.isKnown() || !mux_) {
+        return;
+    }
+    const float dx = bitsToFloat(packet.a);
+    const float dy = bitsToFloat(packet.b);
+    if (!std::isfinite(dx) || !std::isfinite(dy) || (dx == 0.0f && dy == 0.0f)) {
+        return;
+    }
+    if (!mux_->hasLookContact()) {
+        mux_->clearBias();   // nothing to carry: an offset would only jump the next finger
+        return;
+    }
+    int32_t rawX = 0;
+    int32_t rawY = 0;
+    displayDeltaToRaw(dx, dy, &rawX, &rawY);
+    mux_->addBias(rawX, rawY);
+    checkVirtualDevice();
+}
+
+/// A step on the display, in pixels, as a step in the touchscreen's raw units: the same turn, run through the
+/// mapping that places touches, along both axes so a turned display or a squeezed frame comes out right.
+void TouchServer::displayDeltaToRaw(float dx, float dy, int32_t* rawX, int32_t* rawY) const {
+    const RawPoint origin = displayToRaw(0.0f, 0.0f, display_.width, display_.height, display_.rotation, rawRange_,
+                                         display_.frame());
+    const RawPoint alongX = displayToRaw(1.0f, 0.0f, display_.width, display_.height, display_.rotation, rawRange_,
+                                         display_.frame());
+    const RawPoint alongY = displayToRaw(0.0f, 1.0f, display_.width, display_.height, display_.rotation, rawRange_,
+                                         display_.frame());
+    const float xPerX = static_cast<float>(alongX.x - origin.x);
+    const float yPerX = static_cast<float>(alongX.y - origin.y);
+    const float xPerY = static_cast<float>(alongY.x - origin.x);
+    const float yPerY = static_cast<float>(alongY.y - origin.y);
+    *rawX = static_cast<int32_t>(std::lround(dx * xPerX + dy * xPerY));
+    *rawY = static_cast<int32_t>(std::lround(dx * yPerX + dy * yPerY));
+}
+
+/// Says where the look finger lives: the right side of the display, leaving out the bottom corner the fire button
+/// and the grenade and the map sit in. Everything else on the screen — the stick, the buttons, the menus — is never
+/// carried, so the player's movement and their own presses are their own.
+void TouchServer::tellMuxWhereTheLookAreaIs() {
+    if (!mux_ || !display_.isKnown()) {
+        return;
+    }
+    const float w = static_cast<float>(display_.width);
+    const float h = static_cast<float>(display_.height);
+    const PanelFrame frame = display_.frame();
+    const RawPoint corners[4] = {
+        displayToRaw(w * 0.55f, 0.0f, display_.width, display_.height, display_.rotation, rawRange_, frame),
+        displayToRaw(w, 0.0f, display_.width, display_.height, display_.rotation, rawRange_, frame),
+        displayToRaw(w * 0.55f, h * 0.74f, display_.width, display_.height, display_.rotation, rawRange_, frame),
+        displayToRaw(w, h * 0.74f, display_.width, display_.height, display_.rotation, rawRange_, frame),
+    };
+    int32_t minX = corners[0].x;
+    int32_t maxX = corners[0].x;
+    int32_t minY = corners[0].y;
+    int32_t maxY = corners[0].y;
+    for (const RawPoint& corner : corners) {
+        minX = std::min(minX, corner.x);
+        maxX = std::max(maxX, corner.x);
+        minY = std::min(minY, corner.y);
+        maxY = std::max(maxY, corner.y);
+    }
+    mux_->setLookArea(minX, maxX, minY, maxY);
 }
 
 void TouchServer::send(const ReportPacket& packet) {
@@ -712,6 +784,7 @@ void TouchServer::grabNow() {
         return;
     }
     mux_ = std::make_unique<TouchMux>(screenInfo_.device, &virtual_);
+    tellMuxWhereTheLookAreaIs();
     // The kernel's current slot outlives a touch, and the next touch names no slot when it uses that one, so a
     // multiplexer that assumed slot 0 would file that finger under the wrong slot.
     ContactSnapshot snapshot;

@@ -51,6 +51,8 @@ public:
     void aimDown(float x, float y);
     void aimMove(float x, float y);
     void aimUp();
+    /// Carries the player's own look finger by a step in display pixels. No finger of the app's is put down.
+    void aimBias(float dx, float dy);
     /// Presses the game's fire button with the app's second finger, at a place in display pixels.
     void fireDown(float x, float y);
     void fireUp();
