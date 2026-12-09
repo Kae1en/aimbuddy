@@ -563,13 +563,36 @@ void TouchServer::handleBias(const RequestPacket& packet) {
     }
     if (!mux_->hasLookContact()) {
         mux_->clearBias();   // nothing to carry: an offset would only jump the next finger
+        noteBias(false, nowNs());
         return;
     }
     int32_t rawX = 0;
     int32_t rawY = 0;
     displayDeltaToRaw(dx, dy, &rawX, &rawY);
     mux_->addBias(rawX, rawY);
+    noteBias(true, nowNs());
     checkVirtualDevice();
+}
+
+/// Counts what became of a step, and once a second says so. A look area in the wrong place shows here as steps
+/// carried none and dropped all — the assist working, and nothing on the screen answering.
+void TouchServer::noteBias(bool carried, int64_t now) {
+    if (carried) {
+        ++biasCarried_;
+    } else {
+        ++biasDropped_;
+    }
+    if (biasLoggedNs_ == 0) {
+        biasLoggedNs_ = now;
+        return;
+    }
+    if (now - biasLoggedNs_ < 1'000'000'000LL) {
+        return;
+    }
+    SAY_VERBOSE("carried %d steps, dropped %d for want of a thumb on the look area", biasCarried_, biasDropped_);
+    biasCarried_ = 0;
+    biasDropped_ = 0;
+    biasLoggedNs_ = now;
 }
 
 /// A step on the display, in pixels, as a step in the touchscreen's raw units: the same turn, run through the
@@ -599,23 +622,35 @@ void TouchServer::tellMuxWhereTheLookAreaIs() {
     const float w = static_cast<float>(display_.width);
     const float h = static_cast<float>(display_.height);
     const PanelFrame frame = display_.frame();
-    const RawPoint corners[4] = {
-        displayToRaw(w * 0.55f, 0.0f, display_.width, display_.height, display_.rotation, rawRange_, frame),
-        displayToRaw(w, 0.0f, display_.width, display_.height, display_.rotation, rawRange_, frame),
-        displayToRaw(w * 0.55f, h * 0.74f, display_.width, display_.height, display_.rotation, rawRange_, frame),
-        displayToRaw(w, h * 0.74f, display_.width, display_.height, display_.rotation, rawRange_, frame),
+    const auto rawRect = [&](float u0, float v0, float u1, float v1, int32_t* minX, int32_t* maxX, int32_t* minY,
+                             int32_t* maxY) {
+        const RawPoint corners[4] = {
+            displayToRaw(w * u0, h * v0, display_.width, display_.height, display_.rotation, rawRange_, frame),
+            displayToRaw(w * u1, h * v0, display_.width, display_.height, display_.rotation, rawRange_, frame),
+            displayToRaw(w * u0, h * v1, display_.width, display_.height, display_.rotation, rawRange_, frame),
+            displayToRaw(w * u1, h * v1, display_.width, display_.height, display_.rotation, rawRange_, frame),
+        };
+        *minX = *maxX = corners[0].x;
+        *minY = *maxY = corners[0].y;
+        for (const RawPoint& corner : corners) {
+            *minX = std::min(*minX, corner.x);
+            *maxX = std::max(*maxX, corner.x);
+            *minY = std::min(*minY, corner.y);
+            *maxY = std::max(*maxY, corner.y);
+        }
     };
-    int32_t minX = corners[0].x;
-    int32_t maxX = corners[0].x;
-    int32_t minY = corners[0].y;
-    int32_t maxY = corners[0].y;
-    for (const RawPoint& corner : corners) {
-        minX = std::min(minX, corner.x);
-        maxX = std::max(maxX, corner.x);
-        minY = std::min(minY, corner.y);
-        maxY = std::max(maxY, corner.y);
-    }
+    // The whole right half turns the camera: a thumb that looks rests anywhere on it, and a band of it left out is a
+    // player wondering why the assist stops working when they hold low. Only the buttons' corner is kept out.
+    int32_t minX = 0;
+    int32_t maxX = 0;
+    int32_t minY = 0;
+    int32_t maxY = 0;
+    rawRect(0.50f, 0.0f, 1.0f, 1.0f, &minX, &maxX, &minY, &maxY);
     mux_->setLookArea(minX, maxX, minY, maxY);
+    SAY_VERBOSE("look area raw x %d..%d y %d..%d", minX, maxX, minY, maxY);
+    rawRect(0.70f, 0.60f, 1.0f, 1.0f, &minX, &maxX, &minY, &maxY);
+    mux_->setSkipArea(minX, maxX, minY, maxY);
+    SAY_VERBOSE("buttons kept out of it: raw x %d..%d y %d..%d", minX, maxX, minY, maxY);
 }
 
 void TouchServer::send(const ReportPacket& packet) {

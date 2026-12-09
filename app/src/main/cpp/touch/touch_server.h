@@ -98,6 +98,8 @@ private:
     bool handleLogin(const protocol::RequestPacket& packet);
     void handleFinger(const protocol::RequestPacket& packet);
     void handleBias(const protocol::RequestPacket& packet);
+    /// Counts a carried or a dropped step and says how the last second went, so a look area in the wrong place shows.
+    void noteBias(bool carried, int64_t now);
     /// Where the finger that steers the camera lives, in raw units, for the multiplexer to carry.
     void tellMuxWhereTheLookAreaIs();
     void displayDeltaToRaw(float dx, float dy, int32_t* rawX, int32_t* rawY) const;
@@ -137,6 +139,9 @@ private:
     int64_t startedNs_ = 0;
     int64_t lastRequestNs_ = 0;
     int badClients_ = 0;
+    int biasCarried_ = 0;          ///< Steps carried since the last line of the log.
+    int biasDropped_ = 0;          ///< Steps dropped for want of a thumb on the look area since the last line.
+    int64_t biasLoggedNs_ = 0;
 
     DisplayConfig display_;
     Phase phase_ = Phase::kReleased;

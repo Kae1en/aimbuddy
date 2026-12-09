@@ -222,7 +222,24 @@ bool TouchMux::isLookContact(int slot) const {
     }
     const int32_t x = realValues_[slot][indexX];
     const int32_t y = realValues_[slot][indexY];
+    if (x >= skipMinX_ && x <= skipMaxX_ && y >= skipMinY_ && y <= skipMaxY_) {
+        return false;
+    }
     return x >= lookMinX_ && x <= lookMaxX_ && y >= lookMinY_ && y <= lookMaxY_;
+}
+
+void TouchMux::setSkipArea(int32_t minX, int32_t maxX, int32_t minY, int32_t maxY) {
+    skipMinX_ = std::min(minX, maxX);
+    skipMaxX_ = std::max(minX, maxX);
+    skipMinY_ = std::min(minY, maxY);
+    skipMaxY_ = std::max(minY, maxY);
+    hasSkipArea_ = skipMaxX_ > skipMinX_ && skipMaxY_ > skipMinY_;
+    if (!hasSkipArea_) {
+        skipMinX_ = 0;
+        skipMaxX_ = -1;
+        skipMinY_ = 0;
+        skipMaxY_ = -1;
+    }
 }
 
 bool TouchMux::hasLookContact() const {
@@ -267,6 +284,12 @@ void TouchMux::clearBias() {
 /// Sends the carried position of every look finger that is down, so an offset that changed while the player held
 /// still still turns the camera.
 void TouchMux::carryLookContacts() {
+    if (inRealFrame_) {
+        // Half a group of the player's events is on its way: cutting in would put the app's numbers inside it.
+        carryPending_ = true;
+        return;
+    }
+    carryPending_ = false;
     const int indexX = axisIndex(kAbsMtPositionX);
     const int indexY = axisIndex(kAbsMtPositionY);
     bool wroteAny = false;
@@ -296,6 +319,9 @@ void TouchMux::endRealFrame() {
     }
     // Commands for the app's fingers that arrived in the middle of the group go out now, each as its own group.
     flushQueued();
+    if (carryPending_ && !needsResync_) {
+        carryLookContacts();
+    }
 }
 
 void TouchMux::flushQueued() {

@@ -115,6 +115,11 @@ public:
     /// phone held sideways. Fingers put down outside it are the stick and the buttons and are never carried.
     void setLookArea(int32_t minX, int32_t maxX, int32_t minY, int32_t maxY);
 
+    /// A part of the look area that holds buttons rather than the camera — the fire button's corner. Fingers put down
+    /// here are never carried: a press on a button must stay where the player put it, and a camera that turned while
+    /// a button was pressed would be the assist firing and aiming at once.
+    void setSkipArea(int32_t minX, int32_t maxX, int32_t minY, int32_t maxY);
+
     /// Carries the player's own look finger by this much, in raw units, from now on. The game reads a camera turn
     /// from how far the finger moved, not from where it is, so a standing offset costs nothing: it is added to the
     /// position of every event the look finger sends, and its moves stay its own. No finger of the app's is put
@@ -235,6 +240,14 @@ private:
     bool hasLookArea_ = false;
     int32_t biasX_ = 0;            ///< How far, in raw units, the look finger is carried from where the player holds it.
     int32_t biasY_ = 0;
+    bool carryPending_ = false;    ///< A carry asked for in the middle of a group of real events, to send after it.
+
+    /// The part of the look area that holds buttons, in raw units. Empty when everything in the look area is camera.
+    int32_t skipMinX_ = 0;
+    int32_t skipMaxX_ = -1;
+    int32_t skipMinY_ = 0;
+    int32_t skipMaxY_ = -1;
+    bool hasSkipArea_ = false;
 
     static constexpr int kMaxQueued = 16;
     std::array<FingerCommand, kMaxQueued> queued_{};
