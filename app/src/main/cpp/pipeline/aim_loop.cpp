@@ -207,6 +207,7 @@ PlayerInput AimLoop::readPlayer(int64_t nowNs) {
     const touch::TouchLink::PlayerReport report = link_->playerReport();
     const Display display = currentDisplay();
     PlayerInput player;
+    player.carrying = report.lookDown;
     // The steering that matters is on the half the camera is turned on, which is the half the helper carries: the
     // right. The anchor setting is where a finger of the assist's own would rest, and there is no such finger.
     player.steering = lookWatch_.update(nowNs, report.activity, report.atNs,

@@ -70,6 +70,9 @@ struct AimOutput {
 /// What the player is doing with their own hands, when it is known.
 struct PlayerInput {
     float steering = 0.0f;  ///< 0 to 1: how much the player's own finger is steering the camera (0 when it is still, or not known).
+    /// A thumb of the player's is on the camera, so a step of the assist's can ride it. Only the touch helper can know
+    /// this; a caller that does not (a test, the simulator) means the ordinary case, a thumb on the glass.
+    bool carrying = true;
 };
 
 /// What the controller saw and did on its latest step. For diagnostics, tests and the overlay.
@@ -313,6 +316,11 @@ private:
     /// it again and again only piles up finger travel the camera is still catching up with, which is what swings the
     /// aim past the head and back.
     int64_t lastClosedSeenNs_ = 0;
+
+    /// Whether the last step was taken while the player's thumb was on the camera. With none down the step is not
+    /// carried and the camera does not move for it, which is not the game ignoring the assist: it must not be judged
+    /// as such, and the travel must not be counted as asked of the camera.
+    bool carrying_ = false;
 
     // The bounded integral of a residual that stays on one side of the aim point (see planFingerStep).
     int integralTrackId_ = -1;

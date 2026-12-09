@@ -238,6 +238,7 @@ AimController::AimController(const AimSettings& settings, CameraMotion* motion)
 AimOutput AimController::step(int64_t nowNs, const Tracker& tracker, const ModelProfile& profile,
                               const PlayerInput& player) {
     const float dt = advanceClock(nowNs);
+    carrying_ = player.carrying;
 
     if (releaseRequested_) {
         releaseRequested_ = false;
@@ -319,6 +320,11 @@ AimOutput AimController::step(int64_t nowNs, const Tracker& tracker, const Model
 
 /// True when the finger has moved a good way and the screen has not slid in answer, for a while.
 bool AimController::fingerSeemsDead(int64_t nowNs) {
+    if (!carrying_) {
+        // Nothing was carried: the camera was never asked to move, so its stillness says nothing about the assist.
+        ignoredSinceNs_ = 0;
+        return false;
+    }
     if (nsToSeconds(nowNs - runStartNs_) < kAnswerWithinS) {
         return false;
     }
@@ -903,8 +909,12 @@ AimOutput AimController::moveFinger(int64_t nowNs, float dt, const Pursuit& purs
         return AimOutput();
     }
 
-    // Tell everyone who needs to know how the scene will slide because of this move.
-    motion_->recordFinger(nowNs, static_cast<int64_t>(dt * 1e9f), movedX, movedY);
+    // Tell everyone who needs to know how the scene will slide because of this move. Only a step that was carried by
+    // the player's own thumb reaches the screen; with no thumb down it is dropped before it is sent, so counting it
+    // here would have the camera judged against travel that never happened.
+    if (carrying_) {
+        motion_->recordFinger(nowNs, static_cast<int64_t>(dt * 1e9f), movedX, movedY);
+    }
     return {AimAction::kTouchMove, fingerX_, fingerY_};
 }
 
