@@ -362,7 +362,14 @@ void DetectionPipeline::harvestIfDue(const RoiFrame& frame, int64_t arrivedNs) {
     int kept = 0;
     for (int i = 0; i < count; ++i) {
         const TrackView& view = views[i];
-        if (view.phase != TrackPhase::kTracked || view.hits < 3 || view.opacity < 0.5f) {
+        // Heads get a gentler gate: a head box flickers in and out (the body box eats it in NMS
+        // on half the frames), so demanding three clean hits and full opacity keeps almost no
+        // head alive. Two hits and any real opacity is enough for a label — a wrong head label
+        # costs one box; a missing head class costs every headshot.
+        const bool isHead = profile_.roleOf(view.classId) == ClassRole::kHead;
+        const int leastHits = isHead ? 2 : 3;
+        const float leastOpacity = isHead ? 0.30f : 0.5f;
+        if (view.phase != TrackPhase::kTracked || view.hits < leastHits || view.opacity < leastOpacity) {
             continue;
         }
         // In pixels of the region the model reads, which is what the label is relative to.
