@@ -287,7 +287,7 @@ NcnnDetector::ScaleVerdict NcnnDetector::judgeInput(const ncnn::Mat& output) con
         return verdict;
     }
     DecodeParams params;
-    params.minScore = std::max(minScore_.load(std::memory_order_relaxed), 0.30f);
+    params.minScore = 0.30f;   // the same limit for both scales, so the counts can be compared
     params.modelSize = inputSize_;
     ModelBox boxes[kMaxDetections];
     DecodeReport report;
