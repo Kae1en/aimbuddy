@@ -130,9 +130,11 @@ TEST(protocol_packets_keep_their_size_and_floats) {
     CHECK(status.state == static_cast<uint8_t>(State::kMerging));
     const ReportPacket ready = makeReady(10, 8639, 19199);
     CHECK(ready.a == 10 && ready.b == 8639 && ready.c == 19199);
-    const ReportPacket player = makePlayer(2, 120, 640);
+    const ReportPacket player = makePlayer(2, 120, 640, true);
     CHECK(player.type == static_cast<uint8_t>(Report::kPlayer));
     CHECK(player.a == 2 && player.b == 120 && player.c == 640);
+    CHECK(player.reason == 1);   // a thumb on the camera, so a step can be carried
+    CHECK(makePlayer(1, 0, 0, false).reason == 0);
 }
 
 // A display made smaller than its panel (`wm size`, as screen stretching apps do) is shown in a frame in the

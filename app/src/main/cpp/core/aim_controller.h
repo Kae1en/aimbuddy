@@ -308,6 +308,12 @@ private:
     float lastAimY_ = 0.0f;
     int64_t lastAimNs_ = 0;
 
+    /// When the target being followed was last measured, as of the last step that acted on a measurement. The detector
+    /// runs at a fraction of the loop's rate, so between two of its answers the error being chased is stale: closing on
+    /// it again and again only piles up finger travel the camera is still catching up with, which is what swings the
+    /// aim past the head and back.
+    int64_t lastClosedSeenNs_ = 0;
+
     // The bounded integral of a residual that stays on one side of the aim point (see planFingerStep).
     int integralTrackId_ = -1;
     float integralX_ = 0.0f;

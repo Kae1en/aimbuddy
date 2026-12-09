@@ -32,7 +32,7 @@ constexpr float kHoldFingerOnLossS = 0.60f;
 /// How the measured aim point is smoothed (see beginPursuit). The gap is how far apart two points may be and still be
 /// the same run; the time constant is how long the point takes to reach a new place. Short enough that a sprinting
 /// target seen at fourteen results a second is followed, long enough that a head box breathing by a pixel is not.
-constexpr float kAimSmoothS = 0.060f;
+constexpr float kAimSmoothS = 0.030f;
 constexpr float kAimSmoothGapS = 0.25f;
 
 /// Once locked, a target may drift this much further out than the field of view before it is dropped.
@@ -41,6 +41,15 @@ constexpr float kLockedFovSlack = 1.2f;
 /// Time constants of the approach to the target: slowest at strength 0, fastest at strength 1.
 constexpr float kSlowestTimeConstantS = 0.14f;
 constexpr float kFastestTimeConstantS = 0.025f;
+
+/// The loop can only close as fast as it can see what it did. A phone's detector answers ten to twenty times a second
+/// and the camera answers some tens of milliseconds after the finger moves, so a closing time constant shorter than
+/// that dead time is not a faster aim: it is a command that arrives before the last one has been seen, and the aim
+/// swings past the head. The closing time constant is therefore never shorter than the measured delay plus this.
+constexpr float kClosingDeadTimeS = 0.060f;
+
+/// The longest gap between two fresh measurements that is acted on at once; a longer stall is taken as one step.
+constexpr float kLongestFeedbackS = 0.20f;
 
 /// Finger speed limit at strength 0, as a fraction of the limit at strength 1.
 constexpr float kMinSpeedShare = 0.4f;
@@ -405,6 +414,11 @@ AimOutput AimController::lift() {
     }
     fingerX_ = settings_.anchorX;
     fingerY_ = settings_.anchorY;
+    // The finger is going back to its resting place in one move of up to the whole radius. The app carries the
+    // player's thumb by steps from the point it last knew, so it is told the new place here: the return is
+    // bookkeeping, not a turn of the camera, and must never be sent as one.
+    out.x = fingerX_;
+    out.y = fingerY_;
     return out;
 }
 
@@ -769,14 +783,25 @@ AimController::FingerStep AimController::planFingerStep(int64_t nowNs, const Cam
     step.x += body.velocityX / gainX * dt * followShare;
     step.y += body.velocityY / gainY * dt * followShare * yDirection;
 
-    // Feedback: close a fraction of the remaining error. It aims at the edge of the dead zone, not
-    // its centre, so the finger comes to rest instead of twitching.
-    if (!pursuit.onTarget()) {
+    // Feedback closes a fraction of the remaining error, but only once for each time the target was actually measured.
+    // The detector answers a few times a second to a few tens of times, while this loop turns 125 times a second; acting
+    // on the same stale error on every turn commands twelve moves for one answer, and the camera is still answering the
+    // first when the twelfth lands. That pile-up is what swings the aim past the head.
+    const int64_t seenNs = body.lastSeenNs;
+    float feedbackS = 0.0f;
+    if (seenNs != lastClosedSeenNs_) {
+        feedbackS = std::clamp(nsToSeconds(nowNs - lastClosedSeenNs_), 0.0f, kLongestFeedbackS);
+        lastClosedSeenNs_ = seenNs;
+    }
+    if (feedbackS > 0.0f && !pursuit.onTarget()) {
         const float shrink = (pursuit.distance - pursuit.deadzone) / pursuit.distance;
-        const float strength = settings_.strength * lerp(1.0f, settings_.yieldWhileLooking, std::clamp(player.steering, 0.0f, 1.0f));
-        const float timeConstant =
-            lerp(kSlowestTimeConstantS, kFastestTimeConstantS, std::pow(std::clamp(strength, 0.0f, 1.0f), 0.7f));
-        const float closing = (1.0f - std::exp(-dt / timeConstant)) * stability_ * (1.0f - kBlindClosingLoss * blindness);
+        const float wanted = settings_.strength * lerp(1.0f, settings_.yieldWhileLooking, std::clamp(player.steering, 0.0f, 1.0f));
+        const float shape = std::clamp(settings_.strength, 0.0f, 1.0f);
+        const float timeConstant = std::max(
+            lerp(kSlowestTimeConstantS, kFastestTimeConstantS, std::pow(shape, 0.7f)),
+            std::max(response.delayS, 0.0f) + kClosingDeadTimeS);
+        const float closing = (1.0f - std::exp(-feedbackS / timeConstant)) *
+                              std::clamp(wanted, 0.0f, 1.0f) * stability_ * (1.0f - kBlindClosingLoss * blindness);
         step.x += pursuit.errorX * shrink / gainX * closing;
         step.y += pursuit.errorY * shrink / gainY * closing * yDirection;
     }
@@ -788,6 +813,7 @@ AimController::FingerStep AimController::planFingerStep(int64_t nowNs, const Cam
     // it up and it leaves no standing bias.
     if (body.id != integralTrackId_) {
         integralTrackId_ = body.id;
+        lastClosedSeenNs_ = 0;   // a different target is measured on its own clock
         integralX_ = 0.0f;
         integralY_ = 0.0f;
         integralSideX_ = 0;
@@ -810,14 +836,14 @@ AimController::FingerStep AimController::planFingerStep(int64_t nowNs, const Cam
         integralSinceYNs_ = nowNs;
         integralY_ = 0.0f;
     }
-    const float integralRate = dt / kIntegralTimeConstantS;
+    const float integralRate = feedbackS / kIntegralTimeConstantS;
     if (sideX != 0 && nsToSeconds(nowNs - integralSinceXNs_) >= kIntegralHoldS) {
-        integralX_ = std::clamp(integralX_ + pursuit.errorX * kIntegralGainPerS * dt, -kIntegralMaxErrorPx,
+        integralX_ = std::clamp(integralX_ + pursuit.errorX * kIntegralGainPerS * feedbackS, -kIntegralMaxErrorPx,
                                 kIntegralMaxErrorPx);
         step.x += integralX_ / gainX * integralRate;
     }
     if (sideY != 0 && nsToSeconds(nowNs - integralSinceYNs_) >= kIntegralHoldS) {
-        integralY_ = std::clamp(integralY_ + pursuit.errorY * kIntegralGainPerS * dt, -kIntegralMaxErrorPx,
+        integralY_ = std::clamp(integralY_ + pursuit.errorY * kIntegralGainPerS * feedbackS, -kIntegralMaxErrorPx,
                                 kIntegralMaxErrorPx);
         step.y += integralY_ / gainY * integralRate * yDirection;
     }
@@ -849,6 +875,7 @@ AimOutput AimController::moveFinger(int64_t nowNs, float dt, const Pursuit& purs
     if (std::hypot(step.x, step.y) < kMinFingerStepPx) {
         return AimOutput();
     }
+    static_assert(kMinSentStepPx > 0.0f, "a step of no size is never sent");
     // Keep the finger inside its allowed circle. Hitting the edge (or drifting far out while the aim is settled)
     // means the finger should be lifted and put back at the anchor.
     float newX = fingerX_ + step.x;

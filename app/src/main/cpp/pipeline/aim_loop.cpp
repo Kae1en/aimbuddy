@@ -257,7 +257,10 @@ void AimLoop::sendOutput(const AimOutput& output) {
         }
         case AimAction::kTouchUp:
             // Nothing to lift: the run ended, the player's finger was never the app's. The helper drops the carried
-            // offset by itself when the player's finger leaves the look area.
+            // offset by itself when the player's finger leaves the look area. What travels here is the resting place
+            // the controller put itself back on, so the next step measures from there and never sends the return.
+            sentFingerX_ = output.x;
+            sentFingerY_ = output.y;
             break;
         case AimAction::kNone:
             break;
