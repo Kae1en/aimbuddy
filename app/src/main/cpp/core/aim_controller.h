@@ -46,9 +46,9 @@ struct AimSettings {
 
     // --- Fine tuning ---
     float maxFingerSpeedPxS = 3200.0f;  ///< Ceiling on finger speed at full strength.
-    float deadzoneMinPx = 2.0f;         ///< No movement when this close to the aim point...
+    float deadzoneMinPx = 3.0f;         ///< No movement when this close to the aim point...
     float deadzoneBoxFraction = 0.04f;  ///< ...or this fraction of the target's height, whichever is larger.
-    float lockLossSeconds = 0.15f;      ///< How long a lost target is waited for before letting go.
+    float lockLossSeconds = 0.30f;      ///< How long a lost target is waited for before letting go.
     float switchRatio = 0.7f;           ///< A rival must be this much closer to take over the lock...
     float switchHoldSeconds = 0.15f;    ///< ...for this long. (Set both together with setSwitching.)
 };
@@ -221,7 +221,7 @@ private:
     bool cannotCloseOn(int64_t nowNs, const Tracker& tracker, const TrackView& body);
     void giveUpOn(int64_t nowNs, const TrackView& seen);
     void forgetWatch();
-    void rankTargets(const TrackView* views, int count, const ModelProfile& profile, Candidate* best,
+    void rankTargets(int64_t nowNs, const TrackView* views, int count, const ModelProfile& profile, Candidate* best,
                      Candidate* locked) const;
     int keepOrSwitchLock(int64_t nowNs, const TrackView* views, const Candidate& best, const Candidate& locked);
     bool waitingForLostTarget(int64_t nowNs);
@@ -237,7 +237,7 @@ private:
     void endRun();
     void forgetFinger();
     FingerStep planFingerStep(int64_t nowNs, const CameraResponse& response, const Pursuit& pursuit,
-                              const PlayerInput& player, float dt) const;
+                              const PlayerInput& player, float dt);
     AimOutput moveFinger(int64_t nowNs, float dt, const Pursuit& pursuit, FingerStep step);
     AimOutput lift();
     void noteFinger();
@@ -292,6 +292,19 @@ private:
     // Hands off: the target the one correction was made for, and since when the crosshair has been on the target being followed.
     int landedId_ = -1;
     int64_t onTargetSinceNs_ = 0;
+
+    // A lock that is briefly out of sight keeps the finger down where it is, so the drag already made is not
+    // thrown away; the finger is only lifted once nothing has been followed for this long.
+    int64_t holdingSinceNs_ = 0;   ///< When the lock was lost and the finger began to be held; 0 while following.
+
+    // The bounded integral of a residual that stays on one side of the aim point (see planFingerStep).
+    int integralTrackId_ = -1;
+    float integralX_ = 0.0f;
+    float integralY_ = 0.0f;
+    int integralSideX_ = 0;
+    int integralSideY_ = 0;
+    int64_t integralSinceXNs_ = 0;
+    int64_t integralSinceYNs_ = 0;
 
     // Is the finger being answered? A run is the touches made one after another for the same pursuit: a
     // finger lifted at the edge of its circle and put down again at the anchor belongs to the same run,

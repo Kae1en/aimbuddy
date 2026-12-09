@@ -2,6 +2,7 @@
 #define AIMBUDDY_CORE_AIM_POINT_H
 
 #include <algorithm>
+#include <cmath>
 
 #include "model_profile.h"
 #include "tracker.h"
@@ -81,28 +82,70 @@ inline const TrackView* findHeadFor(const TrackView& body, const TrackView* view
 }
 
 /**
+ * How far a detected head box may be trusted, 0 to 1.
+ *
+ * A head on a standing figure is about a seventh of the body. A box the model calls a head but which is
+ * a third of the body or wider than it is tall is not a head — it is a hat, a helmet, a muzzle flash,
+ * a bit of the body it overlaps — and aiming at its middle lands somewhere on the chest. So the shape
+ * and the place are checked against what a head has to be, and what passes is blended with the
+ * geometric guess by how sure the model was, which keeps a flickering head from pulling the aim about.
+ */
+inline float headTrust(const TrackView& body, const TrackView& head) {
+    const float bodyH = std::max(body.height, 1.0f);
+    const float bodyW = std::max(body.width, 1.0f);
+    if (head.height < 0.05f * bodyH || head.height > 0.34f * bodyH) {
+        return 0.0f;
+    }
+    if (head.width > head.height * 2.2f || head.width < head.height * 0.35f) {
+        return 0.0f;
+    }
+    if (head.width > 0.85f * bodyW) {
+        return 0.0f;
+    }
+    // Where a head sits: centred on the body's column, and in the top sliver of it.
+    const float top = body.centerY - bodyH * 0.5f;
+    const float offAxis = std::fabs(head.centerX - body.centerX) / (0.5f * bodyW);
+    if (offAxis > 0.7f) {
+        return 0.0f;
+    }
+    if (head.centerY < top - 0.20f * bodyH || head.centerY > top + 0.32f * bodyH) {
+        return 0.0f;
+    }
+    // Trust rises with the score and falls with the two ways a box can be the wrong size.
+    const float sizeFit = 1.0f - std::fabs(head.height / bodyH - 0.15f) / 0.14f;
+    const float axisFit = 1.0f - offAxis;
+    const float score = std::clamp(head.score, 0.0f, 1.0f);
+    return std::clamp(score * std::min(sizeFit, axisFit) * 1.25f, 0.0f, 1.0f);
+}
+
+/**
  * Picks the point to aim at on a body target.
  *
- * When the model also detects heads and a head box sits inside the upper part of this body, the
- * head's centre is used because it is measured, not guessed. Otherwise the point is estimated from
- * the shape of the visible box with aimFractionFromTop().
+ * When the model also detects heads and one sits where a head belongs, the measured head centre is used,
+ * blended with the geometric guess (top of the box plus the head fraction) by how much the head box can be
+ * trusted — see headTrust(). A head box that is the wrong shape or in the wrong place contributes nothing,
+ * so the aim falls back to the same arithmetic a body box alone would give. Otherwise the point is
+ * estimated from the shape of the visible box with aimFractionFromTop().
  */
 inline AimPoint chooseAimPoint(const TrackView& body, const TrackView* head, AimZone zone) {
+    const float bodyH = std::max(body.height, 1.0f);
+    const float top = body.centerY - bodyH * 0.5f;
     if (head != nullptr && zone != AimZone::kCenter) {
-        const float halfW = body.width * 0.5f;
-        const float top = body.centerY - body.height * 0.5f;
-        const bool insideColumn = head->centerX >= body.centerX - halfW && head->centerX <= body.centerX + halfW;
-        const bool inUpperHalf = head->centerY >= top - head->height && head->centerY <= top + body.height * 0.5f;
-        if (insideColumn && inUpperHalf) {
+        const float trust = headTrust(body, *head);
+        if (trust > 0.0f) {
+            // Where the box says the head is, and where a body of this shape says it must be.
+            const float ratio = body.height / std::max(body.width, 1.0f);
+            const float guessY = top + body.height * aimFractionFromTop(ratio, AimZone::kHead);
+            const float x = body.centerX + (head->centerX - body.centerX) * trust;
+            const float y = guessY + (head->centerY - guessY) * trust;
             if (zone == AimZone::kHead) {
-                return {head->centerX, head->centerY};
+                return {x, y};
             }
             // Chest: just below the head, as far down as a head is tall.
-            return {head->centerX, head->centerY + head->height * 1.5f};
+            return {x, y + head->height * 1.5f};
         }
     }
     const float ratio = body.height / std::max(body.width, 1.0f);
-    const float top = body.centerY - body.height * 0.5f;
     return {body.centerX, top + body.height * aimFractionFromTop(ratio, zone)};
 }
 

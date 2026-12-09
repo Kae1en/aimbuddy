@@ -15,8 +15,19 @@ constexpr float kMaxStepS = 0.05f;
 /// A target is followed only at full opacity: while it is seen, or unseen for no longer than the tracker's hold. A
 /// fading target is a prediction of where someone was, and following it holds the camera on the crosshair, the
 /// ground or a wall after the player has gone: on the test clips this cut the frames whose nearest target was on no
-/// player by about 30% and the frames with a player to follow by 3%.
+/// player by about 30% and the frames with a player to follow by 3%. The one exception is the target already
+/// locked: a frame or two the detector missed does not break a lock, or the aim would start over about once a
+/// second on a phone whose detector answers fourteen times a second (see kLockedCoastS).
 constexpr float kMinTargetOpacity = 1.0f;
+
+/// How long past its last sighting the locked target is still followed while the detector misses it. Longer than
+/// two result gaps at 14 results a second, so a pair of missed frames is not a lost target, and short enough that a
+/// box behind cover is not chased across the screen.
+constexpr float kLockedCoastS = 0.30f;
+
+/// A lock that is lost altogether (no box at all, not even a coasting one) keeps the finger down this long before it
+/// is lifted, so a target that comes back a moment later is picked up with the drag already made.
+constexpr float kHoldFingerOnLossS = 0.60f;
 
 /// Once locked, a target may drift this much further out than the field of view before it is dropped.
 constexpr float kLockedFovSlack = 1.2f;
@@ -41,10 +52,23 @@ constexpr float kMovingDeadzoneShare = 0.3f;
 
 /// When the finger is further than this share of its radius from the anchor, it is put back
 /// at a moment when that will not cost a correction.
-constexpr float kRecentreShare = 0.7f;
+constexpr float kRecentreShare = 0.85f;
 
-/// A re-centre only waits for a quiet moment while the error is below this fraction of the target's height.
-constexpr float kQuietErrorBoxFraction = 0.25f;
+/// A finger step shorter than this (display pixels) is below what the arithmetic can tell from noise, and is dropped.
+constexpr float kMinFingerStepPx = 0.05f;
+
+/// A move smaller than this (display pixels) from the point last sent to the touchscreen is held back: the screen
+/// reports whole pixels, so it would be lost anyway. The drift gathers until it is worth a move, which keeps the
+/// finger from twitching over the last few pixels without throwing the closing of them away.
+constexpr float kMinSentStepPx = 1.0f;
+
+/// The residual integral: a share of the error per second, taken up only after the error has stayed on one side of
+/// the aim point this long, bounded to this much of it, and spent at this time constant. Bounded and reset as soon
+/// as the aim is inside the dead zone, so it cannot wind up on a swing or leave a standing bias.
+constexpr float kIntegralGainPerS = 1.2f;
+constexpr float kIntegralHoldS = 0.12f;
+constexpr float kIntegralMaxErrorPx = 40.0f;
+constexpr float kIntegralTimeConstantS = 0.5f;
 
 /// Finger travel allowed to be on its way (moved but not yet visible on screen) is a small base
 /// amount plus a part that grows steeply with how well the camera's response is known.
@@ -114,8 +138,12 @@ constexpr float kLandedHoldS = 0.04f;
 constexpr float kLandedBoxFraction = 0.06f;
 
 /// After the first lift the finger waits this long before touching again; each further failure doubles it, to this limit.
-constexpr float kRetryFirstS = 0.25f;
-constexpr float kRetryLongestS = 4.0f;
+constexpr float kRetryFirstS = 0.35f;
+constexpr float kRetryLongestS = 2.5f;
+
+/// A target the crosshair is already this close to is not abandoned for a rival: a switch there is a visible jump
+/// away from the one that was about to be hit, and two enemies standing near each other would make the lock flick.
+constexpr float kSwitchMinErrorPx = 30.0f;
 
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -203,15 +231,30 @@ AimOutput AimController::step(int64_t nowNs, const Tracker& tracker, const Model
     Pursuit pursuit;
     telemetry_.targetId = -1;
     if (!beginPursuit(nowNs, response, tracker, profile, &pursuit)) {
-        // Nobody to follow: let go. A lock that is only briefly out of sight keeps the finger down, still.
+        // Nobody to follow. A lock that is only briefly out of sight keeps the finger down, still, so the drag already
+        // made is not thrown away and a target that comes back is picked up where it left off; only once nothing has
+        // been followed for a while is the finger lifted.
         AimOutput out;
         if (lockedTrackId() < 0) {
-            out = lift();
-            endRun();
+            if (!touching_) {
+                holdingSinceNs_ = 0;
+                out = lift();   // nothing to lift: this only puts the resting place back in order
+                endRun();
+            } else {
+                if (holdingSinceNs_ == 0) {
+                    holdingSinceNs_ = nowNs;
+                }
+                if (nsToSeconds(nowNs - holdingSinceNs_) >= kHoldFingerOnLossS) {
+                    holdingSinceNs_ = 0;
+                    out = lift();
+                    endRun();
+                }
+            }
         }
         noteFinger();
         return out;
     }
+    holdingSinceNs_ = 0;
     telemetry_.targetId = pursuit.body->id;
     telemetry_.errorX = pursuit.errorX;
     telemetry_.errorY = pursuit.errorY;
@@ -337,6 +380,11 @@ void AimController::forgetTarget() {
     rivalId_ = -1;
     landedId_ = -1;
     onTargetSinceNs_ = 0;
+    integralTrackId_ = -1;
+    integralX_ = 0.0f;
+    integralY_ = 0.0f;
+    integralSideX_ = 0;
+    integralSideY_ = 0;
 }
 
 AimOutput AimController::lift() {
@@ -350,18 +398,22 @@ AimOutput AimController::lift() {
     return out;
 }
 
-void AimController::rankTargets(const TrackView* views, int count, const ModelProfile& profile, Candidate* best,
-                                Candidate* locked) const {
+void AimController::rankTargets(int64_t nowNs, const TrackView* views, int count, const ModelProfile& profile,
+                                Candidate* best, Candidate* locked) const {
     const int lockedId = lockedTrackId();
     for (int i = 0; i < count; ++i) {
         const TrackView& view = views[i];
-        if (profile.roleOf(view.classId) != ClassRole::kBody || view.opacity < kMinTargetOpacity ||
-            view.phase == TrackPhase::kTentative || isGivenUp(view, lastStepNs_)) {
+        const bool isLocked = view.id == lockedId;
+        // A lock is kept through a frame or two the detector missed. The box is then a prediction, which is good
+        // enough to carry on aiming at — the alternative is to drop the lock and start again about once a second —
+        // but not good enough to take a fresh lock on.
+        const bool heldThroughGap = isLocked && nsToSeconds(nowNs - view.lastSeenNs) <= kLockedCoastS;
+        if (profile.roleOf(view.classId) != ClassRole::kBody || view.phase == TrackPhase::kTentative ||
+            isGivenUp(view, nowNs) || (view.opacity < kMinTargetOpacity && !heldThroughGap)) {
             continue;
         }
         const AimPoint point = chooseAimPoint(view, nullptr, settings_.zone);
         const float distance = std::hypot(point.x - crosshairX_, point.y - crosshairY_);
-        const bool isLocked = view.id == lockedId;
         const float reach = isLocked ? settings_.fovRadiusPx * kLockedFovSlack : settings_.fovRadiusPx;
         if (distance > reach) {
             continue;
@@ -554,8 +606,10 @@ int AimController::keepOrSwitchLock(int64_t nowNs, const TrackView* views, const
                                     const Candidate& locked) {
     lostSinceNs_ = 0;
     // Keep the lock unless a rival has been clearly better for a while, so the assist does not
-    // flick between two enemies standing near each other.
-    const bool rivalAhead = best.index >= 0 && best.index != locked.index &&
+    // flick between two enemies standing near each other. A target the crosshair is already on is not
+    // given up at all: a jump away from it is a missed shot, however close the rival is.
+    const bool settled = locked.index >= 0 && locked.metric <= kSwitchMinErrorPx;
+    const bool rivalAhead = !settled && best.index >= 0 && best.index != locked.index &&
                             clearlyBetter(best.metric, locked.metric, settings_.switchRatio);
     if (!rivalAhead) {
         rivalId_ = -1;
@@ -589,7 +643,7 @@ bool AimController::waitingForLostTarget(int64_t nowNs) {
 int AimController::selectTarget(int64_t nowNs, const TrackView* views, int count, const ModelProfile& profile) {
     Candidate best;
     Candidate locked;
-    rankTargets(views, count, profile, &best, &locked);
+    rankTargets(nowNs, views, count, profile, &best, &locked);
 
     if (lockedTrackId() >= 0) {
         if (locked.index >= 0) {
@@ -668,7 +722,7 @@ AimOutput AimController::putFingerDown(int64_t nowNs, const Pursuit& pursuit) {
 
 AimController::FingerStep AimController::planFingerStep(int64_t nowNs, const CameraResponse& response,
                                                         const Pursuit& pursuit, const PlayerInput& player,
-                                                        float dt) const {
+                                                        float dt) {
     const TrackView& body = *pursuit.body;
     const float blindness = motion_->blindness(nowNs);
     const float gainX = std::max(response.gainX, 0.05f);
@@ -699,6 +753,47 @@ AimController::FingerStep AimController::planFingerStep(int64_t nowNs, const Cam
         step.y += pursuit.errorY * shrink / gainY * closing * yDirection;
     }
 
+    // A residual that stays on one side of the aim point without the proportional part clearing it — a response
+    // figure a little off, a target drifting the same way — is taken up by a bounded integral, so the aim settles on
+    // the point instead of standing a few pixels short for ever. It only builds once the error has stayed on the same
+    // side for a moment, and is dropped the moment the error crosses into the dead zone, so a swinging aim never winds
+    // it up and it leaves no standing bias.
+    if (body.id != integralTrackId_) {
+        integralTrackId_ = body.id;
+        integralX_ = 0.0f;
+        integralY_ = 0.0f;
+        integralSideX_ = 0;
+        integralSideY_ = 0;
+        integralSinceXNs_ = 0;
+        integralSinceYNs_ = 0;
+    }
+    const auto sideOf = [](float error, float deadzone) {
+        return error > deadzone ? 1 : (error < -deadzone ? -1 : 0);
+    };
+    const int sideX = sideOf(pursuit.errorX, pursuit.deadzone);
+    const int sideY = sideOf(pursuit.errorY, pursuit.deadzone);
+    if (sideX != integralSideX_) {
+        integralSideX_ = sideX;
+        integralSinceXNs_ = nowNs;
+        integralX_ = 0.0f;
+    }
+    if (sideY != integralSideY_) {
+        integralSideY_ = sideY;
+        integralSinceYNs_ = nowNs;
+        integralY_ = 0.0f;
+    }
+    const float integralRate = dt / kIntegralTimeConstantS;
+    if (sideX != 0 && nsToSeconds(nowNs - integralSinceXNs_) >= kIntegralHoldS) {
+        integralX_ = std::clamp(integralX_ + pursuit.errorX * kIntegralGainPerS * dt, -kIntegralMaxErrorPx,
+                                kIntegralMaxErrorPx);
+        step.x += integralX_ / gainX * integralRate;
+    }
+    if (sideY != 0 && nsToSeconds(nowNs - integralSinceYNs_) >= kIntegralHoldS) {
+        integralY_ = std::clamp(integralY_ + pursuit.errorY * kIntegralGainPerS * dt, -kIntegralMaxErrorPx,
+                                kIntegralMaxErrorPx);
+        step.y += integralY_ / gainY * integralRate * yDirection;
+    }
+
     // A speed limit keeps a big error from becoming a sudden flick.
     const float speedShare = lerp(kMinSpeedShare, 1.0f, std::clamp(settings_.strength, 0.0f, 1.0f));
     float allowed = settings_.maxFingerSpeedPxS * speedShare * dt;
@@ -722,8 +817,12 @@ AimController::FingerStep AimController::planFingerStep(int64_t nowNs, const Cam
 }
 
 AimOutput AimController::moveFinger(int64_t nowNs, float dt, const Pursuit& pursuit, FingerStep step) {
-    // Keep the finger inside its allowed circle. Hitting the edge (or drifting far out while the
-    // error is small) means the finger should be lifted and put back at the anchor.
+    // A step too short to tell from the arithmetic's own noise is dropped: ordering it only makes the finger twitch.
+    if (std::hypot(step.x, step.y) < kMinFingerStepPx) {
+        return AimOutput();
+    }
+    // Keep the finger inside its allowed circle. Hitting the edge (or drifting far out while the aim is settled)
+    // means the finger should be lifted and put back at the anchor.
     float newX = fingerX_ + step.x;
     float newY = fingerY_ + step.y;
     const float offsetX = newX - settings_.anchorX;
@@ -735,8 +834,9 @@ AimOutput AimController::moveFinger(int64_t nowNs, float dt, const Pursuit& purs
         newX = settings_.anchorX + offsetX * radius / offset;
         newY = settings_.anchorY + offsetY * radius / offset;
     }
-    const bool quiet = pursuit.distance < kQuietErrorBoxFraction * pursuit.body->height;
-    if (hitEdge || (offset > kRecentreShare * radius && quiet)) {
+    // Only a finger that is settled is put back: lifting it in the middle of a correction throws away the drag that
+    // was closing the gap, which is what made the aim look like it started over every second.
+    if (hitEdge || (offset > kRecentreShare * radius && pursuit.onTarget())) {
         return lift();  // the next step puts the finger down at the anchor again
     }
 

@@ -30,8 +30,8 @@ constexpr float kJumpReachPerBox = 1.5f;
 
 /// A missed target is held for this many times the gap between results, if that is longer than the configured time,
 /// and forgotten after this many. Results that come every 200 ms leave 300 ms to hold a target that one of them missed.
-constexpr int64_t kHoldGaps = 3;       // in halves: 1.5 gaps
-constexpr int64_t kCoastGaps = 7;      // in halves: 3.5 gaps
+constexpr int64_t kHoldGaps = 5;       // in halves: 2.5 gaps
+constexpr int64_t kCoastGaps = 9;      // in halves: 4.5 gaps
 
 /// Results come as often as they have until this many gaps have passed without one; only then is the detector quiet.
 constexpr int64_t kQuietAfterGaps = 2;
