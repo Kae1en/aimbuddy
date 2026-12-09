@@ -297,6 +297,12 @@ private:
     // thrown away; the finger is only lifted once nothing has been followed for this long.
     int64_t holdingSinceNs_ = 0;   ///< When the lock was lost and the finger began to be held; 0 while following.
 
+    // The aim point on the locked target, smoothed against the detector's boxes breathing from frame to frame.
+    int lastAimId_ = -1;
+    float lastAimX_ = 0.0f;
+    float lastAimY_ = 0.0f;
+    int64_t lastAimNs_ = 0;
+
     // The bounded integral of a residual that stays on one side of the aim point (see planFingerStep).
     int integralTrackId_ = -1;
     float integralX_ = 0.0f;

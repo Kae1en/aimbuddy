@@ -29,6 +29,12 @@ constexpr float kLockedCoastS = 0.30f;
 /// is lifted, so a target that comes back a moment later is picked up with the drag already made.
 constexpr float kHoldFingerOnLossS = 0.60f;
 
+/// How the measured aim point is smoothed (see beginPursuit). The gap is how far apart two points may be and still be
+/// the same run; the time constant is how long the point takes to reach a new place. Short enough that a sprinting
+/// target seen at fourteen results a second is followed, long enough that a head box breathing by a pixel is not.
+constexpr float kAimSmoothS = 0.045f;
+constexpr float kAimSmoothGapS = 0.25f;
+
 /// Once locked, a target may drift this much further out than the field of view before it is dropped.
 constexpr float kLockedFovSlack = 1.2f;
 
@@ -685,7 +691,24 @@ bool AimController::beginPursuit(int64_t nowNs, const CameraResponse& response, 
         }
     }
     const TrackView* head = findHeadFor(*body, futureViews_.data(), futureCount, profile);
-    const AimPoint aim = chooseAimPoint(*body, head, settings_.zone);
+    const AimPoint measured = chooseAimPoint(*body, head, settings_.zone);
+
+    // A detector's boxes breathe: the same head is a pixel taller this frame and two shorter the next, and on a
+    // figure that is a tenth of the crop that moves the aim point several screen pixels — which the aim then
+    // chases, standing off the head by exactly that much for as long as the breathing continues. The point is
+    // therefore smoothed per target, over a time short enough that a running player is not left behind: the
+    // tracker has already taken the camera's own slide out, so only the detector's noise is being averaged away.
+    AimPoint aim = measured;
+    const float gapS = nsToSeconds(nowNs - lastAimNs_);
+    if (lastAimId_ == body->id && gapS <= kAimSmoothGapS) {
+        const float alpha = 1.0f - std::exp(-gapS / kAimSmoothS);
+        aim.x = lastAimX_ + (measured.x - lastAimX_) * alpha;
+        aim.y = lastAimY_ + (measured.y - lastAimY_) * alpha;
+    }
+    lastAimId_ = body->id;
+    lastAimX_ = aim.x;
+    lastAimY_ = aim.y;
+    lastAimNs_ = nowNs;
 
     pursuit->body = body;
     pursuit->errorX = aim.x - crosshairX_;
