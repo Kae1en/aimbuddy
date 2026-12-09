@@ -172,6 +172,10 @@ public:
      * A box is kept only after the tracker has seen it on several frames: one answer from a model that is
      * unsure of itself is not a label, but the same figure in the same place across frames is.
      */
+    /// Writes `count` frames, `gapNs` apart, to `dir`, each with the score the model gave it in the log. For
+    /// looking at what the detector is actually being shown when it finds nothing.
+    void lookAt(const std::string& dir, int count, int64_t gapNs);
+
     void startHarvest(const std::string& dir, int limit);
     void stopHarvest();
     int harvestSaved() const { return harvestSaved_.load(std::memory_order_relaxed); }
@@ -193,6 +197,8 @@ private:
     void recordStats(const DetectionBatch& batch, int64_t finishedNs);
     /// Writes one frame as training data if a harvest is running and this frame is due (see startHarvest).
     void harvestIfDue(const RoiFrame& frame, int64_t arrivedNs);
+    /// Writes one frame of a look, if one is running and this frame is due.
+    void lookIfDue(const RoiFrame& frame, int64_t arrivedNs, const DetectionBatch& batch);
 
     RoiCapture capture_;
     FrameThinner thinner_;
@@ -234,6 +240,12 @@ private:
     std::mutex syntheticMutex_;
     std::deque<SyntheticScene> synthetic_;
     std::atomic<bool> syntheticMode_{false};
+    std::string lookDir_;                        ///< Where the frames of a look go; empty when none is running.
+    int lookLeft_ = 0;
+    int64_t lookGapNs_ = 0;
+    int64_t lookLastNs_ = 0;
+    std::mutex lookMutex_;
+
     std::string harvestDir_;                       ///< Where harvested frames go; empty when none is running.
     std::atomic<int> harvestLimit_{0};
     std::atomic<int> harvestSaved_{0};

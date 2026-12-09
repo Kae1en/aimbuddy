@@ -525,6 +525,13 @@ JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_dumpFrame(JNIEnv* env, jclas
     g_pipeline.requestFrameDump(toStdString(env, path));
 }
 
+/** @brief Writes a few frames, a moment apart, exactly as the detector region sees them. */
+JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_look(JNIEnv* env, jclass /* clazz */, jstring dir, jint count,
+                                                         jint gapMs) {
+    g_pipeline.lookAt(toStdString(env, dir), static_cast<int>(count),
+                      static_cast<int64_t>(gapMs) * 1'000'000LL);
+}
+
 /** @brief Keeps the frames the model was shown, with the boxes the tracker confirmed, as training data for the next round. */
 JNIEXPORT void JNICALL Java_com_aimbuddy_DebugHooks_startHarvest(JNIEnv* env, jclass /* clazz */, jstring dir, jint limit) {
     g_pipeline.startHarvest(toStdString(env, dir), static_cast<int>(limit));

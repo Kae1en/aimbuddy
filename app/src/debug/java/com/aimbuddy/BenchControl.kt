@@ -73,6 +73,17 @@ class BenchControl : BroadcastReceiver() {
                     }
                 }
 
+                // A handful of frames exactly as the model is shown them, for when it finds nothing and the
+                // reason is not in the numbers.
+                ACTION_LOOK -> {
+                    val count = intent.getIntExtra("count", 3)
+                    val gapMs = intent.getIntExtra("gap", 700)
+                    val where = intent.getStringExtra("dir") ?: "$dir/look"
+                    File(where).mkdirs()
+                    DebugHooks.look(where, count, gapMs)
+                    Log.i(TAG, "looking, $count frames into $where")
+                }
+
                 ACTION_DUMP -> {
                     DebugHooks.dumpFrame("$dir/frame.ppm")
                     Log.i(TAG, "frame dumped to $dir/frame.ppm")
@@ -93,5 +104,6 @@ class BenchControl : BroadcastReceiver() {
         const val ACTION_SYNTHETIC = "com.aimbuddy.bench.SYNTHETIC"
         const val ACTION_SELFTEST = "com.aimbuddy.bench.SELFTEST"
         const val ACTION_HARVEST = "com.aimbuddy.bench.HARVEST"
+        const val ACTION_LOOK = "com.aimbuddy.bench.LOOK"
     }
 }

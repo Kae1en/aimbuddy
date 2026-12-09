@@ -45,6 +45,9 @@ private:
     bool gpuAnswersLikeCpu();
     /// The strongest class score in a raw output, used to tell one input scale from another.
     float peekTopScore(const ncnn::Mat& output) const;
+    /// What one input scale made of a frame: how sure, and how many boxes that is.
+    struct ScaleVerdict;
+    ScaleVerdict judgeInput(const ncnn::Mat& output) const;
 
     ncnn::Net cpuNet_;
     ncnn::Net gpuNet_;

@@ -21,6 +21,10 @@ object DebugHooks {
     @JvmStatic
     external fun dumpFrame(path: String)
 
+    /** Writes [count] frames into [dir], [gapMs] apart, exactly as the detector region sees them. */
+    @JvmStatic
+    external fun look(dir: String, count: Int, gapMs: Int)
+
     /** Keeps the frames the model was shown, with the boxes the tracker confirmed, into [dir] as training data, at most [limit] frames. */
     @JvmStatic
     external fun startHarvest(dir: String, limit: Int)

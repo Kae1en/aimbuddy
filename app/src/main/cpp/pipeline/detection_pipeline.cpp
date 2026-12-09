@@ -268,6 +268,43 @@ static bool writePpm(const std::string& path, const std::vector<uint8_t>& rgba, 
     return true;
 }
 
+void DetectionPipeline::lookAt(const std::string& dir, int count, int64_t gapNs) {
+    {
+        std::lock_guard<std::mutex> lock(lookMutex_);
+        lookDir_ = dir;
+        lookLeft_ = std::max(count, 0);
+        lookGapNs_ = std::max(gapNs, int64_t{0});
+        lookLastNs_ = 0;
+    }
+    LOGI("Looking: %d frames into %s", count, dir.c_str());
+}
+
+void DetectionPipeline::lookIfDue(const RoiFrame& frame, int64_t arrivedNs, const DetectionBatch& batch) {
+    std::string dir;
+    int remaining = 0;
+    {
+        std::lock_guard<std::mutex> lock(lookMutex_);
+        if (lookDir_.empty() || lookLeft_ <= 0) {
+            return;
+        }
+        if (lookLastNs_ != 0 && arrivedNs - lookLastNs_ < lookGapNs_) {
+            return;
+        }
+        lookLastNs_ = arrivedNs;
+        dir = lookDir_;
+        remaining = --lookLeft_;
+    }
+    char name[64];
+    std::snprintf(name, sizeof(name), "/look_%02d.ppm", remaining);
+    const std::string path = dir + name;
+    if (!writePpm(path, frame.rgba, frame.roi.side)) {
+        LOGE("Could not write the look frame to %s", path.c_str());
+        return;
+    }
+    LOGI("Look %s: region %dx%d, model top %.3f, %d detections", name + 1, frame.roi.side, frame.roi.side,
+         batch.topScore, batch.count);
+}
+
 void DetectionPipeline::startHarvest(const std::string& dir, int limit) {
     {
         std::lock_guard<std::mutex> lock(harvestMutex_);
@@ -671,6 +708,7 @@ void DetectionPipeline::run() {
         const int64_t arrivedNs = steadyNowNs();
         tracker_.update(batch.detections, batch.count, batch.captureNs, &batch.scanned, arrivedNs);
         harvestIfDue(*frame, arrivedNs);
+        lookIfDue(*frame, arrivedNs, batch);
         if (observer_) {
             observer_(batch);
         }

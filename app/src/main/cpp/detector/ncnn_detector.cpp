@@ -254,7 +254,48 @@ bool NcnnDetector::gpuAnswersLikeCpu() {
     return agree;
 }
 
+/// What one input scale made of a frame: how sure it is, and how many boxes that would become.
+struct NcnnDetector::ScaleVerdict {
+    float top = 0.0f;
+    int boxes = 0;
+
+    /// A scale that saturates is worse than one that is merely unsure. A crop of a fight holds a handful of
+    /// players, not sixty; a reading that finds every anchor is a network whose sigmoids are pinned.
+    bool betterThan(const ScaleVerdict& other) const {
+        constexpr int kMostPlausible = 12;
+        const bool mineSane = boxes > 0 && boxes <= kMostPlausible;
+        const bool theirsSane = other.boxes > 0 && other.boxes <= kMostPlausible;
+        if (mineSane != theirsSane) {
+            return mineSane;
+        }
+        if (!mineSane && boxes != other.boxes) {
+            return boxes < other.boxes;   // both wrong: the quieter one is the less saturated
+        }
+        return top > other.top;
+    }
+};
+
 /// The strongest class score in a raw output tensor, without decoding it. Used only to choose the input scale.
+NcnnDetector::ScaleVerdict NcnnDetector::judgeInput(const ncnn::Mat& output) const {
+    ScaleVerdict verdict;
+    if (output.empty() || output.elempack != 1 || output.elemsize != sizeof(float)) {
+        return verdict;
+    }
+    const float* data = tensorData(output);
+    DecodeSpec spec;
+    if (!inferDecodeSpec(data, output.h, output.w, profile_.endToEndOutput, &spec)) {
+        return verdict;
+    }
+    DecodeParams params;
+    params.minScore = std::max(minScore_.load(std::memory_order_relaxed), 0.30f);
+    params.modelSize = inputSize_;
+    ModelBox boxes[kMaxDetections];
+    DecodeReport report;
+    verdict.boxes = decodeDetections(data, output.h, output.w, spec, params, profile_, boxes, kMaxDetections, &report);
+    verdict.top = report.topScore;
+    return verdict;
+}
+
 float NcnnDetector::peekTopScore(const ncnn::Mat& output) const {
     if (output.empty() || output.elempack != 1 || output.elemsize != sizeof(float)) {
         return 0.0f;
@@ -292,27 +333,26 @@ bool NcnnDetector::detect(const RoiFrame& frame, DetectionBatch& batch) {
     static const float kRawScale[3] = {1.0f, 1.0f, 1.0f};
 
     if (inputUnit_ < 0) {
-        // The export either carries the divide by 255 inside the graph or expects to be handed 0 to 1, and
-        // nothing in the files says which. Guessing wrong makes every score read as nothing at all, so the
-        // model is asked: both are run once on this frame and the one that can see something is kept.
+        // The export either carries the divide by 255 inside the graph or expects to be handed 0 to 1, and nothing
+        // in the files says which. Feeding the wrong one does not shrink the answer, it destroys it: too small and
+        // the network sees a black picture, too large and every sigmoid saturates and the whole frame reads as a
+        // player. So both are run once on this frame and judged by what they produce, not by which score is higher.
         ncnn::Mat unit = input.clone();
         unit.substract_mean_normalize(kMean, kUnitScale);
         ncnn::Mat raw = input.clone();
         raw.substract_mean_normalize(kMean, kRawScale);
         ncnn::Mat unitOut;
         ncnn::Mat rawOut;
-        const bool unitRan = runOnce(*active_, unit, unitOut);
-        const bool rawRan = runOnce(*active_, raw, rawOut);
-        if (!unitRan || !rawRan) {
+        if (!runOnce(*active_, unit, unitOut) || !runOnce(*active_, raw, rawOut)) {
             LOGW("The input scale could not be settled: the model did not run twice");
             return false;
         }
-        const float unitTop = peekTopScore(unitOut);
-        const float rawTop = peekTopScore(rawOut);
-        const bool unitWins = unitTop >= rawTop;
+        const ScaleVerdict unitChoice = judgeInput(unitOut);
+        const ScaleVerdict rawChoice = judgeInput(rawOut);
+        const bool unitWins = unitChoice.betterThan(rawChoice);
         inputUnit_ = unitWins ? 1 : 0;
-        LOGI("Model input: %s (top score %.3f against %.3f)", unitWins ? "0 to 1" : "0 to 255", unitWins ? unitTop : rawTop,
-             unitWins ? rawTop : unitTop);
+        LOGI("Model input: %s (0 to 1: %.3f, %d boxes; 0 to 255: %.3f, %d boxes)", unitWins ? "0 to 1" : "0 to 255",
+             unitChoice.top, unitChoice.boxes, rawChoice.top, rawChoice.boxes);
         const ncnn::Mat& chosen = unitWins ? unitOut : rawOut;
         if (chosen.empty() || chosen.elempack != 1 || chosen.elemsize != sizeof(float)) {
             return false;
