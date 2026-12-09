@@ -33,7 +33,7 @@ struct AimSettings {
     float strength = 0.6f;              ///< 0 to 1: how quickly the aim closes on a target.
     float fovRadiusPx = 220.0f;         ///< Targets further than this from the crosshair are left alone.
     int priority = 0;                   ///< Which target to prefer: 0 closest to the crosshair, 1 biggest, 2 most certain.
-    float yieldWhileLooking = 1.0f;     ///< Fraction of the assist kept while the player is steering themselves (at full steering).
+    float yieldWhileLooking = 0.7f;     ///< Fraction of the assist kept while the player is steering themselves (at full steering).
     AfterLanding afterLanding = AfterLanding::kKeepFollowing;
 
     /// Sets how readily the lock moves to another target: the two numbers above, for a player's choice.
@@ -46,8 +46,8 @@ struct AimSettings {
 
     // --- Fine tuning ---
     float maxFingerSpeedPxS = 3200.0f;  ///< Ceiling on finger speed at full strength.
-    float deadzoneMinPx = 3.0f;         ///< No movement when this close to the aim point...
-    float deadzoneBoxFraction = 0.04f;  ///< ...or this fraction of the target's height, whichever is larger.
+    float deadzoneMinPx = 2.0f;         ///< No movement when this close to the aim point...
+    float deadzoneBoxFraction = 0.018f;  ///< ...or this fraction of the target's height, whichever is larger.
     float lockLossSeconds = 0.30f;      ///< How long a lost target is waited for before letting go.
     float switchRatio = 0.7f;           ///< A rival must be this much closer to take over the lock...
     float switchHoldSeconds = 0.15f;    ///< ...for this long. (Set both together with setSwitching.)

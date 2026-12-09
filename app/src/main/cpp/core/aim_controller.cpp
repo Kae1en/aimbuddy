@@ -32,15 +32,15 @@ constexpr float kHoldFingerOnLossS = 0.60f;
 /// How the measured aim point is smoothed (see beginPursuit). The gap is how far apart two points may be and still be
 /// the same run; the time constant is how long the point takes to reach a new place. Short enough that a sprinting
 /// target seen at fourteen results a second is followed, long enough that a head box breathing by a pixel is not.
-constexpr float kAimSmoothS = 0.045f;
+constexpr float kAimSmoothS = 0.060f;
 constexpr float kAimSmoothGapS = 0.25f;
 
 /// Once locked, a target may drift this much further out than the field of view before it is dropped.
 constexpr float kLockedFovSlack = 1.2f;
 
 /// Time constants of the approach to the target: slowest at strength 0, fastest at strength 1.
-constexpr float kSlowestTimeConstantS = 0.09f;
-constexpr float kFastestTimeConstantS = 0.007f;
+constexpr float kSlowestTimeConstantS = 0.14f;
+constexpr float kFastestTimeConstantS = 0.025f;
 
 /// Finger speed limit at strength 0, as a fraction of the limit at strength 1.
 constexpr float kMinSpeedShare = 0.4f;
