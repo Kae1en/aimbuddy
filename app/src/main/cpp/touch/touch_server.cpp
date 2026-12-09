@@ -486,11 +486,15 @@ bool TouchServer::handleRequest(const RequestPacket& packet) {
             display_.height = packet.b;
             display_.rotation = packet.c;
             SAY_VERBOSE("display %d x %d, rotation %d", display_.width, display_.height, display_.rotation);
+            // The game turns the display as it starts, long after the screen was taken over: the look finger is
+            // somewhere else on the panel now, so where it lives is worked out again from this shape.
+            tellMuxWhereTheLookAreaIs();
             break;
         case Request::kPanel:
             display_.panelWidth = packet.a;
             display_.panelHeight = packet.b;
             SAY_VERBOSE("panel %d x %d", display_.panelWidth, display_.panelHeight);
+            tellMuxWhereTheLookAreaIs();
             break;
         case Request::kEngage:
             engage();
