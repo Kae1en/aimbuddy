@@ -19,6 +19,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
+import android.view.Surface
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -341,7 +342,16 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
         val point = Point()
         @Suppress("DEPRECATION")
         display.getRealSize(point)
-        return DisplayShape(point.x, point.y, display.rotation, display.mode.physicalWidth, display.mode.physicalHeight)
+        // A service's context is not laid out with the game: the size it is handed keeps the shape the service was
+        // started in, and only the turn of the panel comes through. So the long and the short edge are taken and put
+        // the way round the turn says, which is the game's own shape whether or not the size followed it.
+        val rotation = display.rotation
+        val longEdge = maxOf(point.x, point.y)
+        val shortEdge = minOf(point.x, point.y)
+        val turned = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+        val width = if (turned) longEdge else shortEdge
+        val height = if (turned) shortEdge else longEdge
+        return DisplayShape(width, height, rotation, display.mode.physicalWidth, display.mode.physicalHeight)
     }
 
     // ---------------------------------------------------------------------------------------
