@@ -277,6 +277,11 @@ void TouchMux::addBias(int32_t dxRaw, int32_t dyRaw) {
     carryLookContacts();
 }
 
+void TouchMux::decayBias() {
+    biasX_ -= biasX_ / 4;
+    biasY_ -= biasY_ / 4;
+}
+
 void TouchMux::clearBias() {
     biasX_ = 0;
     biasY_ = 0;

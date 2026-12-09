@@ -571,6 +571,7 @@ void TouchServer::handleBias(const RequestPacket& packet) {
         int32_t rawX = 0;
         int32_t rawY = 0;
         displayDeltaToRaw(dx, dy, &rawX, &rawY);
+        mux_->decayBias();
         mux_->addBias(rawX, rawY);
         noteBias(false, nowNs());
         return;
@@ -598,7 +599,7 @@ void TouchServer::noteBias(bool carried, int64_t now) {
     if (now - biasLoggedNs_ < 1'000'000'000LL) {
         return;
     }
-    SAY_VERBOSE("carried %d steps, dropped %d for want of a thumb on the look area", biasCarried_, biasDropped_);
+    SAY_VERBOSE("carried %d steps, %d kept for the next drag (no thumb on the look area)", biasCarried_, biasDropped_);
     biasCarried_ = 0;
     biasDropped_ = 0;
     biasLoggedNs_ = now;
