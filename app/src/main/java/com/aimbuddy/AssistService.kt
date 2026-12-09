@@ -77,7 +77,11 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
             if (!running) {
                 return
             }
-            onDisplayChanged()
+            try {
+                onDisplayChanged()
+            } catch (e: Exception) {
+                Log.w(TAG, "could not read the display: ${e.message}")
+            }
             mainHandler.postDelayed(this, DISPLAY_WATCH_MS)
         }
     }
