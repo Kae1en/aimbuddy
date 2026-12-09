@@ -309,6 +309,10 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
 
     private fun onDisplayChanged() {
         val shape = readDisplayShape()
+        if (android.os.SystemClock.elapsedRealtime() - lastShapeLogMs > 5000) {
+            lastShapeLogMs = android.os.SystemClock.elapsedRealtime()
+            Log.i(TAG, "display looks like $shape, capture is $shown")
+        }
         if (shape == shown) {
             return
         }
@@ -326,6 +330,8 @@ class AssistService : Service(), NativeBridge.StreamerModeListener, NativeBridge
             Log.e(TAG, "Could not follow the display change: ${e.message}", e)
         }
     }
+
+    private var lastShapeLogMs = 0L
 
     private fun realDisplay(): Display =
         (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)
