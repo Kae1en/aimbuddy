@@ -372,7 +372,8 @@ void TouchServer::reportPlayerFingers(int64_t now) {
     player_.update(now, fingers, count, static_cast<float>(display_.width));
     playerWasDown_ = count > 0;
     const PlayerFingers::Activity& activity = player_.activity();
-    send(makePlayer(activity.fingersDown, static_cast<int>(activity.leftPxS), static_cast<int>(activity.rightPxS)));
+    send(makePlayer(activity.fingersDown, static_cast<int>(activity.leftPxS), static_cast<int>(activity.rightPxS),
+                    mux_->hasLookContact()));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -566,13 +567,11 @@ void TouchServer::handleBias(const RequestPacket& packet) {
         return;
     }
     if (!mux_->hasLookContact()) {
-        // A freestyle thumb is between drags more often than on the glass. The step is kept, tightly bounded, and
-        // goes out with the next drag: a correction that is waited out is worth more than one thrown away.
-        int32_t rawX = 0;
-        int32_t rawY = 0;
-        displayDeltaToRaw(dx, dy, &rawX, &rawY);
-        mux_->decayBias();
-        mux_->addBias(rawX, rawY);
+        // No thumb on the camera: nothing can be carried. The step is not stored either - a standing offset left
+        // waiting here would jump the camera the moment a thumb came back down, and the app counts a step it never
+        // felt. It is dropped, the app is told no thumb is down, and the travel it did not get is added to the next
+        // step it takes while a thumb is on the glass.
+        mux_->clearBias();
         noteBias(false, nowNs());
         return;
     }

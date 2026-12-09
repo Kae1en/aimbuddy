@@ -126,10 +126,6 @@ public:
     /// down, so no touch begins or ends here and nothing on the screen can read one as a tap.
     void addBias(int32_t dxRaw, int32_t dyRaw);
 
-    /// Takes away a quarter of the standing offset, so a step kept while the thumb was up fades instead of lying in
-    /// wait and snapping the camera the next time a thumb comes down.
-    void decayBias();
-
     /// Drops the standing offset. Nothing is sent to the game, so the picture does not turn: it is only that the
     /// next finger's moves start from where the game already is.
     void clearBias();

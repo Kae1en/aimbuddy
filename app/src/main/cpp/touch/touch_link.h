@@ -72,6 +72,7 @@ public:
     /// What the helper last said about the player's own fingers, and when it arrived (steady clock; 0 when nothing has).
     struct PlayerReport {
         PlayerFingers::Activity activity;
+        bool lookDown = false;   ///< A thumb of the player's is on the camera, so a step can be carried by it.
         int64_t atNs = 0;
     };
     PlayerReport playerReport() const;

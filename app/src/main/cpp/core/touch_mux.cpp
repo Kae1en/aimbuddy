@@ -277,11 +277,6 @@ void TouchMux::addBias(int32_t dxRaw, int32_t dyRaw) {
     carryLookContacts();
 }
 
-void TouchMux::decayBias() {
-    biasX_ -= biasX_ / 4;
-    biasY_ -= biasY_ / 4;
-}
-
 void TouchMux::clearBias() {
     biasX_ = 0;
     biasY_ = 0;
@@ -409,7 +404,9 @@ int TouchMux::copyRealContacts(RealContact* out, int capacity) const {
     for (int slot = 0; slot < info_.slotCount && count < capacity; ++slot) {
         const Contact& contact = contacts_[slot];
         if (contact.active && contact.known[xIndex] && contact.known[yIndex]) {
-            out[count++] = {contact.trackingId, contact.values[xIndex], contact.values[yIndex]};
+            // The real position, not the carried one: what the player's thumb did, never what the assist added to it.
+            // Counting our own carry as the player steering would make the assist give way to itself.
+            out[count++] = {contact.trackingId, realValues_[slot][xIndex], realValues_[slot][yIndex]};
         }
     }
     return count;

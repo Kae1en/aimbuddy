@@ -128,12 +128,13 @@ inline ReportPacket makeStatus(State state, Reason reason = Reason::kNone) {
     return packet;
 }
 
-inline ReportPacket makePlayer(int fingersDown, int leftPxS, int rightPxS) {
+inline ReportPacket makePlayer(int fingersDown, int leftPxS, int rightPxS, bool lookDown) {
     ReportPacket packet;
     packet.type = static_cast<uint8_t>(Report::kPlayer);
     packet.a = fingersDown;
     packet.b = leftPxS;
     packet.c = rightPxS;
+    packet.reason = lookDown ? 1 : 0;   // there is a thumb on the camera: a step can be carried now
     return packet;
 }
 

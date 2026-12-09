@@ -270,6 +270,7 @@ void TouchLink::handleReport(const ReportPacket& report) {
         player_.activity.fingersDown = std::max(report.a, 0);
         player_.activity.leftPxS = static_cast<float>(std::max(report.b, 0));
         player_.activity.rightPxS = static_cast<float>(std::max(report.c, 0));
+        player_.lookDown = report.reason != 0;
         player_.atNs = steadyNowNs();
     }
 }

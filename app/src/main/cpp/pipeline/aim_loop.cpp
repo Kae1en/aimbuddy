@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "../utils/logger.h"
@@ -46,6 +47,10 @@ constexpr int kFireLiftRepeats = 3;
 
 /// How much steering (0 to 1) the log calls the player steering; it calls them stopped well below that.
 constexpr float kLoggedSteering = 0.5f;
+
+/// A step bigger than this is not a correction: the controller's own bookkeeping (a recentre of a finger that is not
+/// there) showing up as a delta. Sending it would swing the camera across the screen for nothing.
+constexpr float kLargestStepPx = 40.0f;
 
 #ifdef AIMBUDDY_DEBUG_HOOKS
 /// Rows reserved for a trace: two minutes of steps.
@@ -202,7 +207,10 @@ PlayerInput AimLoop::readPlayer(int64_t nowNs) {
     const touch::TouchLink::PlayerReport report = link_->playerReport();
     const Display display = currentDisplay();
     PlayerInput player;
-    player.steering = lookWatch_.update(nowNs, report.activity, report.atNs, config_.aim.anchorX,
+    // The steering that matters is on the half the camera is turned on, which is the half the helper carries: the
+    // right. The anchor setting is where a finger of the assist's own would rest, and there is no such finger.
+    player.steering = lookWatch_.update(nowNs, report.activity, report.atNs,
+                                        static_cast<float>(display.width) * 0.75f,
                                         static_cast<float>(display.width), static_cast<float>(display.height));
     // The log says when the player starts and stops steering (with some slack, so it does not flicker).
     if (player.steering > kLoggedSteering && !loggedSteering_) {
@@ -233,9 +241,18 @@ void AimLoop::sendOutput(const AimOutput& output) {
             const float dy = output.y - sentFingerY_;
             sentFingerX_ = output.x;
             sentFingerY_ = output.y;
-            if (dx != 0.0f || dy != 0.0f) {
-                link_->aimBias(dx, dy);
+            if (dx == 0.0f && dy == 0.0f) {
+                break;
             }
+            if (std::fabs(dx) > kLargestStepPx || std::fabs(dy) > kLargestStepPx) {
+                break;   // bookkeeping, not a correction: taken as the new place, never sent
+            }
+            // A step can only be carried by a thumb that is on the camera. With none down the helper would keep an
+            // offset that jumps the camera when a thumb comes back, and the loop would count a step nothing felt.
+            if (!link_->playerReport().lookDown) {
+                break;
+            }
+            link_->aimBias(dx, dy);
             break;
         }
         case AimAction::kTouchUp:
