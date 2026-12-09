@@ -376,10 +376,17 @@ void DetectionPipeline::harvestIfDue(const RoiFrame& frame, int64_t arrivedNs) {
         if (w <= 0.0f || h <= 0.0f || w > 0.98f || h > 0.98f) {
             continue;
         }
-        char box[96];
-        std::snprintf(box, sizeof(box), ",%d,%.5f,%.5f,%.5f,%.5f", view.classId, cx, cy, w, h);
-        line += box;
-        ++kept;
+        // The player's own figure walks through every training ground frame; a harvest that kept
+        // it would teach the next model to aim at its own player. The same test the aim path
+        // uses (own_character.h) drops it here: a body-class view that spans most of the region
+        // low in the frame is the player, not a target.
+        const bool ownShaped = h >= 0.5f && cy > 0.55f;
+        if (!ownShaped || profile_.roleOf(view.classId) != ClassRole::kBody) {
+            char box[96];
+            std::snprintf(box, sizeof(box), ",%d,%.5f,%.5f,%.5f,%.5f", view.classId, cx, cy, w, h);
+            line += box;
+            ++kept;
+        }
     }
     if (kept == 0) {
         // A frame with nothing on it teaches nothing but would still cost storage and a pass of the trainer.
