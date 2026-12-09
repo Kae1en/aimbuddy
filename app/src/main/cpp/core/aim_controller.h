@@ -297,6 +297,11 @@ private:
     // thrown away; the finger is only lifted once nothing has been followed for this long.
     int64_t holdingSinceNs_ = 0;   ///< When the lock was lost and the finger began to be held; 0 while following.
 
+    // How much of the locked target's speed is certain, from the last pursuit. Used to tell a swing the assist
+    // caused from a target that simply turned round: on a running target both sides of the aim point are crossed
+    // by the target itself, and counting those as swings slows the aim to a crawl exactly when it must not.
+    float lastMovingShare_ = 0.0f;
+
     // The aim point on the locked target, smoothed against the detector's boxes breathing from frame to frame.
     int lastAimId_ = -1;
     float lastAimX_ = 0.0f;

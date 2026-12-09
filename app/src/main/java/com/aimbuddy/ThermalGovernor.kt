@@ -14,8 +14,12 @@ internal fun detectionLimitFor(thermalStatus: Int): Float = when {
     else -> 0f
 }
 
-private const val MODERATE_LIMIT_PER_SECOND = 30f
-private const val SEVERE_LIMIT_PER_SECOND = 15f
+private const val MODERATE_LIMIT_PER_SECOND = 40f
+// Bench fork: 22 rather than 15. On this phone the status sits at SEVERE through a match, and 15 detections a
+// second is below what the aim needs to hold a running target: the simulation puts a runner at 43% of the time
+// under the crosshair at 15 a second and 97% at 30. 22 costs a third more inference time than 15 and buys most of
+// that back; going all the way to 30 on a phone already hot costs the game its frame rate.
+private const val SEVERE_LIMIT_PER_SECOND = 22f
 private const val TAG = "ThermalGovernor"
 
 /**

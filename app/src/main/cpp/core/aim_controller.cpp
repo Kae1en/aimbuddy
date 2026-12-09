@@ -39,8 +39,8 @@ constexpr float kAimSmoothGapS = 0.25f;
 constexpr float kLockedFovSlack = 1.2f;
 
 /// Time constants of the approach to the target: slowest at strength 0, fastest at strength 1.
-constexpr float kSlowestTimeConstantS = 0.20f;
-constexpr float kFastestTimeConstantS = 0.025f;
+constexpr float kSlowestTimeConstantS = 0.09f;
+constexpr float kFastestTimeConstantS = 0.007f;
 
 /// Finger speed limit at strength 0, as a fraction of the limit at strength 1.
 constexpr float kMinSpeedShare = 0.4f;
@@ -93,6 +93,10 @@ constexpr float kTurnMinStepPx = 0.5f;
 
 /// A swing takes the stability factor down by this share, to no less than the minimum; it comes
 /// back at this rate (per second) once the aim has been calm for a while.
+/// Crossings are the target's own, not the assist's, when the target is clearly running: the aim has to follow it
+/// past both sides of where the crosshair was. Counting those as swings slows the loop exactly when it must keep up.
+constexpr float kSwingCountsWhileMovingBelow = 0.45f;
+
 constexpr float kSwingStabilityKeep = 0.6f;
 constexpr float kMinStability = 0.2f;
 constexpr float kStabilityRecoveryPerS = 0.3f;
@@ -715,6 +719,7 @@ bool AimController::beginPursuit(int64_t nowNs, const CameraResponse& response, 
     pursuit->errorY = aim.y - crosshairY_;
     pursuit->distance = std::hypot(pursuit->errorX, pursuit->errorY);
     pursuit->movingShare = movingShareOf(*body);
+    lastMovingShare_ = pursuit->movingShare;
 
     // The dead zone keeps the finger still when already on target. A moving target must be
     // followed closely, so the dead zone shrinks as the target's speed becomes certain.
@@ -939,7 +944,7 @@ void AimController::watchForSwinging(int64_t nowNs, float dt, const Pursuit& pur
         }
     }
     crossingCount_ = kept;
-    if (crossed && crossingCount_ < kMaxCrossings) {
+    if (crossed && lastMovingShare_ < kSwingCountsWhileMovingBelow && crossingCount_ < kMaxCrossings) {
         crossingNs_[crossingCount_++] = nowNs;
         lastCrossingNs_ = nowNs;
     }
