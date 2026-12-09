@@ -12,6 +12,10 @@ namespace {
 constexpr uint16_t kStyleAxes[] = {kAbsMtTouchMajor, kAbsMtTouchMinor, kAbsMtWidthMajor,
                                    kAbsMtWidthMinor, kAbsMtPressure};
 
+/// The offset the look finger is carried by, as a share of the screen: small enough that it is a nudge when a thumb
+/// comes back down on the glass, not a jump across the screen.
+constexpr int32_t kCarryLimitShare = 32;
+
 bool isStyleAxis(uint16_t code) {
     return std::find(std::begin(kStyleAxes), std::end(kStyleAxes), code) != std::end(kStyleAxes);
 }
@@ -82,9 +86,6 @@ void TouchMux::endContact(int slot) {
     contact.active = false;
     contact.trackingId = -1;
     contact.outputId = -1;
-    if (!hasLookContact()) {
-        clearBias();   // nothing to carry: a standing offset would only jump the next finger
-    }
 }
 
 bool TouchMux::outputIdInUse(int32_t id) const {
@@ -253,7 +254,7 @@ bool TouchMux::hasLookContact() const {
 
 int32_t TouchMux::carried(int32_t value, uint16_t code) const {
     const AxisRange& range = info_.axis(code);
-    int32_t limit = static_cast<int32_t>((range.maximum - range.minimum) / 8);
+    int32_t limit = static_cast<int32_t>((range.maximum - range.minimum) / kCarryLimitShare);
     if (limit < 1) {
         limit = 1;
     }
@@ -269,8 +270,8 @@ void TouchMux::addBias(int32_t dxRaw, int32_t dyRaw) {
     // inside it. Running out of room is not an error: the error stays, and the next steps ask for the rest.
     const AxisRange& rangeX = info_.axis(kAbsMtPositionX);
     const AxisRange& rangeY = info_.axis(kAbsMtPositionY);
-    const int32_t limitX = std::max((rangeX.maximum - rangeX.minimum) / 8, 1);
-    const int32_t limitY = std::max((rangeY.maximum - rangeY.minimum) / 8, 1);
+    const int32_t limitX = std::max((rangeX.maximum - rangeX.minimum) / kCarryLimitShare, 1);
+    const int32_t limitY = std::max((rangeY.maximum - rangeY.minimum) / kCarryLimitShare, 1);
     biasX_ = std::clamp(biasX_ + dxRaw, -limitX, limitX);
     biasY_ = std::clamp(biasY_ + dyRaw, -limitY, limitY);
     carryLookContacts();

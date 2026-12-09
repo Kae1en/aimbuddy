@@ -566,7 +566,12 @@ void TouchServer::handleBias(const RequestPacket& packet) {
         return;
     }
     if (!mux_->hasLookContact()) {
-        mux_->clearBias();   // nothing to carry: an offset would only jump the next finger
+        // A freestyle thumb is between drags more often than on the glass. The step is kept, tightly bounded, and
+        // goes out with the next drag: a correction that is waited out is worth more than one thrown away.
+        int32_t rawX = 0;
+        int32_t rawY = 0;
+        displayDeltaToRaw(dx, dy, &rawX, &rawY);
+        mux_->addBias(rawX, rawY);
         noteBias(false, nowNs());
         return;
     }
