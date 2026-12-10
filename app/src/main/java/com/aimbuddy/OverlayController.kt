@@ -61,6 +61,7 @@ class OverlayController(
     private var espStartX = 0
     private var espStartY = 0
     private var espMoved = false
+    private var espPlacedOnce = false
 
     private var streamerMode = false
     private var touchable = false
@@ -407,6 +408,14 @@ class OverlayController(
         val density = context.resources.displayMetrics.density
         val widthPx = (ESP_WIDTH_DP * density).toInt()
         val heightPx = (ESP_HEIGHT_DP * density).toInt()
+        if (!espPlacedOnce) {
+            // First time: directly under the menu button, so the two do not sit on each other. After that it
+            // stays wherever the player dragged it, for the rest of the run.
+            val buttonSize = (ICON_SIZE_DP * density).toInt()
+            espX = iconParams?.x ?: iconX
+            espY = (iconParams?.y ?: iconY) + buttonSize + (ESP_GAP_DP * density).toInt()
+            espPlacedOnce = true
+        }
         val view = EspToggleView(context).apply {
             on = espSettingOn()
             contentDescription = "ESP"
@@ -569,6 +578,7 @@ class OverlayController(
         const val ESP_HEIGHT_DP = 26
         const val ESP_START_X = 40
         const val ESP_START_Y = 180
+        const val ESP_GAP_DP = 12
         const val MONITOR_INTERVAL_MS = 100L
         const val STALL_MS = 1500L
         const val SHIELD_RELEASE_DELAY_MS = 60L   // a few frames
