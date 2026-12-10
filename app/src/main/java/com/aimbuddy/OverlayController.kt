@@ -51,6 +51,17 @@ class OverlayController(
     private var iconParams: WindowManager.LayoutParams? = null
     private val shield = SecureShield(context)
 
+    // The ESP switch: its own small window, because the full screen overlay gives every touch to the game.
+    private var esp: EspToggleView? = null
+    private var espParams: WindowManager.LayoutParams? = null
+    private var espX = ESP_START_X
+    private var espY = ESP_START_Y
+    private var espDownRawX = 0f
+    private var espDownRawY = 0f
+    private var espStartX = 0
+    private var espStartY = 0
+    private var espMoved = false
+
     private var streamerMode = false
     private var touchable = false
 
@@ -126,6 +137,14 @@ class OverlayController(
             hide()
             throw e
         }
+        try {
+            addEspToggle()
+        } catch (e: Exception) {
+            // The switch is a convenience; without it the ESP can still be set from the menu or the shell,
+            // so a phone that refuses a second small window must not take the whole overlay down.
+            Log.w(TAG, "ESP switch not shown", e)
+            removeEspToggle()
+        }
         handler.postDelayed(monitor, MONITOR_INTERVAL_MS)
         Log.i(TAG, "Overlay shown")
     }
@@ -137,6 +156,7 @@ class OverlayController(
         opening = false
         shield.hide()
         removeIcon()
+        removeEspToggle()
         surface?.let {
             runCatching { OverlayNative.showMenu(false) }
             removeQuietly(it, "overlay")
@@ -157,6 +177,8 @@ class OverlayController(
     fun setStreamerMode(enabled: Boolean) {
         streamerMode = enabled
         icon?.alpha = if (enabled) 0f else 1f
+        // Nothing of ours may show in a recording, and that includes the switch.
+        esp?.alpha = if (enabled) 0f else 1f
         handler.removeCallbacks(removeShield)
         if (!enabled) {
             shield.hide()
@@ -375,6 +397,104 @@ class OverlayController(
         iconParams = null
     }
 
+    /**
+     * Adds the ESP switch beside the menu button.
+     *
+     * Its own window, because the full screen overlay takes no touches while a match is running — that is
+     * the rule that keeps it out of the player's way, and it is also why the switch cannot live in it.
+     */
+    private fun addEspToggle() {
+        val density = context.resources.displayMetrics.density
+        val widthPx = (ESP_WIDTH_DP * density).toInt()
+        val heightPx = (ESP_HEIGHT_DP * density).toInt()
+        val view = EspToggleView(context).apply {
+            on = espSettingOn()
+            contentDescription = "ESP"
+            isSoundEffectsEnabled = false
+            alpha = if (streamerMode) 0f else 1f
+        }
+        val params = WindowManager.LayoutParams(
+            widthPx, heightPx, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = espX
+            y = espY
+        }
+        view.setOnTouchListener { touched, event -> onEspTouch(touched, event, params) }
+        view.setOnClickListener { toggleEsp() }
+        windowManager.addView(view, params)
+        esp = view
+        espParams = params
+    }
+
+    private fun removeEspToggle() {
+        esp?.let { removeQuietly(it, "esp") }
+        esp = null
+        espParams = null
+    }
+
+    /** Drag moves the switch; a tap without a drag turns the outlines on or off. */
+    private fun onEspTouch(view: View, event: MotionEvent, params: WindowManager.LayoutParams): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                espDownRawX = event.rawX
+                espDownRawY = event.rawY
+                espStartX = params.x
+                espStartY = params.y
+                espMoved = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - espDownRawX).toInt()
+                val dy = (event.rawY - espDownRawY).toInt()
+                if (abs(dx) > MOVE_SLOP_PX || abs(dy) > MOVE_SLOP_PX) {
+                    espMoved = true
+                }
+                if (espMoved) {
+                    params.x = espStartX + dx
+                    params.y = espStartY + dy
+                    espX = params.x
+                    espY = params.y
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!espMoved) {
+                    view.performClick()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                espMoved = false
+            }
+        }
+        return true
+    }
+
+    /** Flips the ESP setting, saves it, and paints the switch to match. */
+    private fun toggleEsp() {
+        val view = esp ?: return
+        val next = !view.on
+        view.on = next
+        NativeBridge.setSetting("espEnabled", if (next) "1" else "0")
+        NativeBridge.saveSettings()
+        Log.i(TAG, "ESP ${if (next) "on" else "off"}")
+    }
+
+    /** What the ESP setting says now, so the switch starts life telling the truth. */
+    private fun espSettingOn(): Boolean {
+        val snapshot = runCatching { NativeBridge.settingsSnapshot() }.getOrNull() ?: return true
+        for (line in snapshot.lineSequence()) {
+            val cut = line.indexOf('=')
+            if (cut > 0 && line.substring(0, cut).trim() == "espEnabled") {
+                return line.substring(cut + 1).trim().let { it != "0" && it != "false" }
+            }
+        }
+        return true
+    }
+
     private fun onIconTouch(view: View, event: MotionEvent, params: WindowManager.LayoutParams): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -445,6 +565,10 @@ class OverlayController(
         const val ICON_SIZE_DP = 44
         const val ICON_START_X = 40
         const val ICON_START_Y = 120
+        const val ESP_WIDTH_DP = 52
+        const val ESP_HEIGHT_DP = 26
+        const val ESP_START_X = 40
+        const val ESP_START_Y = 180
         const val MONITOR_INTERVAL_MS = 100L
         const val STALL_MS = 1500L
         const val SHIELD_RELEASE_DELAY_MS = 60L   // a few frames

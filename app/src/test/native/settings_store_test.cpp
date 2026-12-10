@@ -32,6 +32,7 @@ TEST(settings_survive_a_round_trip) {
     original.colourMinHeight = 55.0f;
     original.aimZone = 1;
     original.aimStrength = 0.8f;
+    original.espEnabled = false;
     original.aimAfterLanding = 1;
     original.aimSwitching = 2;
     original.sceneGain = 2.25f;
@@ -46,6 +47,7 @@ TEST(settings_survive_a_round_trip) {
     CHECK_NEAR(loaded.boxColor[2], 0.75, 1e-6);
     CHECK(loaded.boxThickness == 4);
     CHECK(loaded.showSnapLine && !loaded.showAimPoint);
+    CHECK(!loaded.espEnabled);   // a switch the player turned off stays off
     CHECK(loaded.snapLineFrom == 1);
     CHECK(!loaded.showDetectionArea && !loaded.showAimReach);
     CHECK(!loaded.assistEnabled);   // the assist is never saved: it starts off every run

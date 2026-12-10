@@ -470,11 +470,16 @@ void drawGameOverlay(const Settings& settings, const ImVec2& origin, int* bodyCo
         ImGui::ColorConvertFloat4ToU32(ImVec4(settings.boxColor[0], settings.boxColor[1], settings.boxColor[2], 1.0f)), settings);
     style.thickness = static_cast<float>(settings.boxThickness);
     style.showScore = settings.showLabels;
-    style.showAimPoint = settings.showAimPoint;
+    // The ESP always marks where the assist is steering, head or body, because that marker is the whole
+    // point of having the layer on: it is the difference between "the detector cannot see" and "the
+    // detector sees and the aim is going somewhere else".
+    style.showAimPoint = settings.showAimPoint || settings.espEnabled;
     style.aimZone = static_cast<aimbuddy::AimZone>(settings.aimZone);
     style.lockedTrackId = aimbuddy::aimLoop().stats().lockedTrack;
     style.origin = origin;
-    aimbuddy::TargetOverlay::draw(list, views, viewCount, profile, style);
+    if (settings.espEnabled) {
+        aimbuddy::TargetOverlay::draw(list, views, viewCount, profile, style);
+    }
 
     int bodies = 0;
     const aimbuddy::TrackView* nearest = nullptr;

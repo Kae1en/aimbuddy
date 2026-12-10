@@ -27,6 +27,11 @@ struct Settings {
     // --- What is drawn ---
     float boxColor[3] = {1.0f, 0.2f, 0.2f};
     int boxThickness = 2;                 ///< Pixels, 1 to 6.
+    /// The ESP layer: outlines on every target the detector is sure of, drawn whether or not the assist is
+    /// steering. It is what makes the detector's work visible from inside a match, which is the only way to
+    /// tell a model that cannot see from an aim that cannot move. On by default because without it the
+    /// phone draws nothing at all and there is no way to know why.
+    bool espEnabled = true;
     bool showLabels = false;              ///< Confidence next to each box.
     bool showAimPoint = false;            ///< A marker where the assist aims.
     bool showSnapLine = false;            ///< A line to the nearest target...

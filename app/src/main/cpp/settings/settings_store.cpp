@@ -33,6 +33,7 @@ void visitFields(Settings_& s, Visitor&& visit) {
     visit("boxColorG", s.boxColor[1]);
     visit("boxColorB", s.boxColor[2]);
     visit("boxThickness", s.boxThickness);
+    visit("espEnabled", s.espEnabled);
     visit("showLabels", s.showLabels);
     visit("showAimPoint", s.showAimPoint);
     visit("showSnapLine", s.showSnapLine);
