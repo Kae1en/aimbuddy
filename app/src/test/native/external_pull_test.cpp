@@ -88,7 +88,9 @@ TEST(external_pull_forgets_a_run_that_has_ended) {
         pull.notePlayerLook(t, 0.0f);
     }
     CHECK(pull.estimate().samples == 8);
-    pull.notePlayerLook(t + 5'000 * kMs, 0.0f);   // five seconds of nothing
+    pull.notePlayerLook(t + 3'000 * kMs, 0.0f);    // three seconds of quiet: the figure still stands
+    CHECK(pull.estimate().samples == 8);
+    pull.notePlayerLook(t + 30'000 * kMs, 0.0f);   // half a minute: whatever was measured has passed
     CHECK(pull.estimate().samples == 0);
 }
 

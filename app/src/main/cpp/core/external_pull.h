@@ -36,8 +36,12 @@ public:
     /// How much of the newest sample is believed, against the memory of the ones before it.
     static constexpr float kSmoothing = 0.25f;
 
-    /// A sample older than this many windows means the run of clean windows has ended.
-    static constexpr float kForgetAfterS = 2.0f;
+    /// A sample older than this many seconds means the run of clean windows has ended.
+    ///
+    /// Not small: the windows it counts are the quiet ones — the player's thumb off the glass and the
+    /// assist's own carried step at zero — and in a fight those come along every few seconds at best.
+    /// Forgetting between them would mean never accumulating a figure at all.
+    static constexpr float kForgetAfterS = 20.0f;
 
     static constexpr int kMinSamples = 4;   ///< Fewer than this and the figure is a guess.
 
