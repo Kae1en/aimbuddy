@@ -11,6 +11,7 @@
 
 #include "../core/frame_mailbox.h"
 #include "../core/geometry.h"
+#include "../core/hud_reader.h"
 
 namespace aimbuddy {
 
@@ -20,6 +21,13 @@ struct RoiFrame {
     RoiRect roi;                ///< Where the region sits in the capture image.
     CaptureGeometry geometry;   ///< Grid sizes in effect when the frame was taken.
     int64_t captureTimeNs = 0;  ///< When the frame was on screen (steady clock).
+
+    /// The player's health bar, copied from the same frame so a value can be read off it. It is a thin
+    /// strip (a few kilobytes) kept apart from the region the detector sees, and empty until a frame that
+    /// carried a readable bar has been through. Six rows of pixels, so it never competes with the model.
+    std::vector<uint8_t> healthRgba;
+    int healthWidth = 0;
+    int healthHeight = 0;
 };
 
 /**

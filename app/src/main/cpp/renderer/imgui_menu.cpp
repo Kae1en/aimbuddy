@@ -566,6 +566,36 @@ void drawGameOverlay(const Settings& settings, const ImVec2& origin, int* bodyCo
     if (settings.showPerformance) {
         drawPerformanceReadout(list, windowSize);
     }
+
+    // The player's health, read off the game's own bar. It sits where the game puts its bar — bottom left of
+    // centre — so a glance compares our reading with theirs without moving the eye, and it is kept below the
+    // detection zone so our own number is never part of the picture the detector reads.
+    if (settings.showHealth) {
+        const float health = aimbuddy::pipeline().healthFraction();
+        if (health >= 0.0f) {
+            char text[32];
+            const int value = aimbuddy::valueFromFraction(health, settings.maxHealth);
+            std::snprintf(text, sizeof(text), "HP %d/%d", value, settings.maxHealth);
+            ImFont* font = ImGui::GetFont();
+            const float size = ImGui::GetFontSize() * 1.25f;
+            const ImVec2 label(displayWidth * 0.362f - origin.x, displayHeight * 0.912f - origin.y);
+            const ImVec2 textSize = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+            list->AddRectFilled(ImVec2(label.x - 5.0f, label.y - 2.0f),
+                                ImVec2(label.x + textSize.x + 5.0f, label.y + textSize.y + 2.0f),
+                                IM_COL32(0, 0, 0, 160), 3.0f);
+            list->AddText(font, size, label, IM_COL32(255, 255, 255, 245), text);
+
+            const float barLeft = displayWidth * 0.360f - origin.x;
+            const float barTop = displayHeight * 0.942f - origin.y;
+            const float barWidth = displayWidth * 0.168f;
+            const float barHeight = 7.0f;
+            list->AddRectFilled(ImVec2(barLeft - 1.0f, barTop - 1.0f), ImVec2(barLeft + barWidth + 1.0f, barTop + barHeight + 1.0f),
+                                IM_COL32(0, 0, 0, 180), 3.0f);
+            const ImU32 fill = health < 0.25f ? IM_COL32(235, 70, 70, 240) : IM_COL32(70, 220, 110, 240);
+            list->AddRectFilled(ImVec2(barLeft, barTop), ImVec2(barLeft + barWidth * health, barTop + barHeight), fill, 2.0f);
+        }
+    }
+
     drawColourLearning(list, windowSize);
 }
 

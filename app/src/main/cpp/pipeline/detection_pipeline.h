@@ -193,12 +193,19 @@ public:
     Tracker& tracker() { return tracker_; }
     Stats stats() const;
 
+    /**
+     * How much of the player's health bar is filled, 0 to 1, or -1 when no bar was read from the last frame.
+     * Read from the same frames the detector sees, so it is current with them.
+     */
+    float healthFraction() const { return healthFraction_.load(std::memory_order_relaxed); }
+
 private:
     void run();
     void applyConfidenceIfChanged(float& applied);
     bool detectByColour(const RoiFrame& frame, DetectionBatch& batch);
     void learnColourFrom(const RoiFrame& frame);
     void measureCameraMotion(const RoiFrame& frame);
+    void readHealth(const RoiFrame& frame);
 #ifdef AIMBUDDY_DEBUG_HOOKS
     bool detectSynthetic(const RoiFrame& frame, DetectionBatch& batch);
     void dumpFrameIfAsked(const RoiFrame& frame);
@@ -289,6 +296,7 @@ private:
     std::atomic<float> detectionsPerSecond_{0.0f};
     std::atomic<const char*> backend_{""};
     std::atomic<int64_t> lastBatchNs_{0};   ///< When the newest result came; read by stats() from another thread.
+    std::atomic<float> healthFraction_{-1.0f};   ///< Fill of the player's health bar, or -1 until one is read.
     int64_t lastLogNs_ = 0;
 };
 

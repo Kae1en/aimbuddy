@@ -18,6 +18,45 @@ int64_t steadyNowNs() {
         .count();
 }
 
+/**
+ * Copies the health bar's strip out of the capture buffer and into the frame.
+ *
+ * It is a separate lock from the detector's region, on a few hundred pixels, so it costs almost
+ * nothing. A bar that is off the frame, or a buffer that will not lock, leaves the strip empty and the
+ * pipeline reads no value for that frame rather than a wrong one.
+ */
+void copyHealthStrip(AHardwareBuffer* buffer, const AHardwareBuffer_Desc& desc, RoiFrame& frame) {
+    frame.healthRgba.clear();
+    frame.healthWidth = 0;
+    frame.healthHeight = 0;
+    const PixelRect block = pixelRectFromFractions(defaultHealthBar(), static_cast<int>(desc.width),
+                                                   static_cast<int>(desc.height));
+    if (!block.isValid()) {
+        return;
+    }
+    ARect rect;
+    rect.left = block.x;
+    rect.top = block.y;
+    rect.right = block.x + block.width;
+    rect.bottom = block.y + block.height;
+    void* pixels = nullptr;
+    if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, &rect, &pixels) != 0 || pixels == nullptr) {
+        return;
+    }
+    const size_t rowBytes = static_cast<size_t>(block.width) * 4;
+    const size_t strideBytes = static_cast<size_t>(desc.stride) * 4;
+    frame.healthRgba.resize(rowBytes * static_cast<size_t>(block.height));
+    const uint8_t* source = static_cast<const uint8_t*>(pixels);
+    uint8_t* target = frame.healthRgba.data();
+    for (int row = 0; row < block.height; ++row) {
+        std::memcpy(target + static_cast<size_t>(row) * rowBytes, source + static_cast<size_t>(row) * strideBytes,
+                    rowBytes);
+    }
+    AHardwareBuffer_unlock(buffer, nullptr);
+    frame.healthWidth = block.width;
+    frame.healthHeight = block.height;
+}
+
 }  // namespace
 
 void RoiCapture::configure(const CaptureGeometry& geometry) {
@@ -85,6 +124,10 @@ bool RoiCapture::ingest(AHardwareBuffer* buffer, int64_t imageTimestampNs) {
         std::memcpy(target + row * sideBytes, source + row * strideBytes, sideBytes);
     }
     AHardwareBuffer_unlock(buffer, nullptr);
+
+    // The health bar, from the same frame. A second lock, on a strip a few hundred pixels wide, so the
+    // detector's region is untouched and the read costs almost nothing.
+    copyHealthStrip(buffer, desc, frame);
 
     const int64_t now = steadyNowNs();
     const bool timestampUsable = imageTimestampNs > 0 && imageTimestampNs <= now &&

@@ -37,6 +37,10 @@ struct Settings {
     bool showSnapLine = false;            ///< A line to the nearest target...
     int snapLineFrom = 0;                 ///< ...from 0 the crosshair, 1 the middle of the top of the screen, 2 of its bottom.
     bool showCount = false;               ///< How many targets are in view.
+    /// The player's health, read off the game's own bar and shown as a number and a bar. On by default: it is the
+    /// one reading that proves the app is alive and looking at the right screen, without opening the menu.
+    bool showHealth = true;
+    int maxHealth = 200;                  ///< What a full health bar means, for turning its fill into a number.
     bool showPerformance = false;         ///< Detection rate and delay.
     // Bench fork: off. The box sat over the whole screen and made the game hard to read.
     bool showDetectionArea = false;       ///< A square around the area the detector looks at.

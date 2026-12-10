@@ -39,6 +39,8 @@ void visitFields(Settings_& s, Visitor&& visit) {
     visit("showSnapLine", s.showSnapLine);
     visit("snapLineFrom", s.snapLineFrom);
     visit("showCount", s.showCount);
+    visit("showHealth", s.showHealth);
+    visit("maxHealth", s.maxHealth);
     visit("showPerformance", s.showPerformance);
     visit("showDetectionArea", s.showDetectionArea);
     visit("showAimReach", s.showAimReach);
@@ -197,6 +199,7 @@ void Settings::clamp() {
         channel = clampTo(channel, 0.0f, 1.0f);
     }
     boxThickness = std::clamp(boxThickness, 1, 6);
+    maxHealth = std::clamp(maxHealth, 50, 1000);
     snapLineFrom = std::clamp(snapLineFrom, 0, 2);
     confidence = clampTo(confidence, 0.1f, 0.95f);
     detectionZoneRadius = clampTo(detectionZoneRadius, 100.0f, 650.0f);

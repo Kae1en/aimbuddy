@@ -91,7 +91,10 @@ float smooth(float current, float sample) {
 }  // namespace
 
 DetectionPipeline::DetectionPipeline() {
-    capture_.setFrameObserver([this](const RoiFrame& frame) { measureCameraMotion(frame); });
+    capture_.setFrameObserver([this](const RoiFrame& frame) {
+        measureCameraMotion(frame);
+        readHealth(frame);
+    });
 }
 
 bool DetectionPipeline::loadModel(const ModelFiles& files, const ModelProfile& profile) {
@@ -246,6 +249,23 @@ void DetectionPipeline::measureCameraMotion(const RoiFrame& frame) {
         ++slideFrames_;
     }
     lastFrameNs_ = frame.captureTimeNs;
+}
+
+/**
+ * Reads how full the player's health bar is, from the strip copied with the frame.
+ *
+ * The bar's place is fixed, so this is a read of a known block and not a search. The value only moves
+ * while the player is playing, so it is taken on every frame and simply overwritten; a frame whose bar
+ * could not be read clears the value to unknown rather than leaving a stale one that a HUD would keep
+ * showing after the match ends.
+ */
+void DetectionPipeline::readHealth(const RoiFrame& frame) {
+    const PixelRect block{0, 0, frame.healthWidth, frame.healthHeight};
+    if (!block.isValid() || frame.healthRgba.size() < static_cast<size_t>(block.width) * block.height * 4) {
+        healthFraction_.store(-1.0f, std::memory_order_relaxed);
+        return;
+    }
+    healthFraction_.store(readBarFraction(frame.healthRgba.data(), block.width * 4, block), std::memory_order_relaxed);
 }
 
 /// Writes a square RGBA picture as a binary PPM (RGB, no alpha). Returns false if it could not be written.
