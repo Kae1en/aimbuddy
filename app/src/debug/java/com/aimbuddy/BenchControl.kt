@@ -91,12 +91,28 @@ class BenchControl : BroadcastReceiver() {
 
                 // The installed model against frames whose answers are known: the only number that says
                 // whether the thing on the phone can see a player in the game it has to play.
+                //
+                // On its own thread: a hundred frames of inference is far longer than a broadcast receiver
+                // is allowed to stay busy, and the answer is written next to the frames as well as logged,
+                // so a process that is killed afterwards still leaves its measurement behind.
                 ACTION_EVAL -> {
                     val images = intent.getStringExtra("images") ?: "$dir/eval/images"
                     val labels = intent.getStringExtra("labels") ?: "$dir/eval/labels"
                     val confidence = intent.getFloatExtra("conf", 0.30f)
-                    val summary = BenchEval.run(context, images, labels, confidence)
-                    Log.i(TAG, "eval:\n$summary")
+                    val out = intent.getStringExtra("out") ?: "$dir/eval.txt"
+                    Thread {
+                        val summary = try {
+                            BenchEval.run(context, images, labels, confidence)
+                        } catch (t: Throwable) {
+                            "eval failed: ${t.message}"
+                        }
+                        Log.i(TAG, "eval:\n$summary")
+                        try {
+                            File(out).writeText(summary)
+                        } catch (t: Throwable) {
+                            Log.e(TAG, "could not write $out", t)
+                        }
+                    }.start()
                 }
 
                 else -> Log.w(TAG, "unknown action ${intent.action}")
