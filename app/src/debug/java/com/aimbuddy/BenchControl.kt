@@ -89,6 +89,16 @@ class BenchControl : BroadcastReceiver() {
                     Log.i(TAG, "frame dumped to $dir/frame.ppm")
                 }
 
+                // The installed model against frames whose answers are known: the only number that says
+                // whether the thing on the phone can see a player in the game it has to play.
+                ACTION_EVAL -> {
+                    val images = intent.getStringExtra("images") ?: "$dir/eval/images"
+                    val labels = intent.getStringExtra("labels") ?: "$dir/eval/labels"
+                    val confidence = intent.getFloatExtra("conf", 0.30f)
+                    val summary = BenchEval.run(context, images, labels, confidence)
+                    Log.i(TAG, "eval:\n$summary")
+                }
+
                 else -> Log.w(TAG, "unknown action ${intent.action}")
             }
         } catch (t: Throwable) {
@@ -105,5 +115,6 @@ class BenchControl : BroadcastReceiver() {
         const val ACTION_SELFTEST = "com.aimbuddy.bench.SELFTEST"
         const val ACTION_HARVEST = "com.aimbuddy.bench.HARVEST"
         const val ACTION_LOOK = "com.aimbuddy.bench.LOOK"
+        const val ACTION_EVAL = "com.aimbuddy.bench.EVAL"
     }
 }

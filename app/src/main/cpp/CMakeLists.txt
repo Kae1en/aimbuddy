@@ -148,6 +148,7 @@ set(IMGUI_SOURCES
 # =============================================================================
 set(ESP_SOURCES
     esp_jni.cpp
+    bench_eval.cpp
     utils/logger.cpp
     capture/roi_capture.cpp
     pipeline/detection_pipeline.cpp

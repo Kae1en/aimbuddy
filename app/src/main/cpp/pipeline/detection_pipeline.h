@@ -180,6 +180,16 @@ public:
     void stopHarvest();
     int harvestSaved() const { return harvestSaved_.load(std::memory_order_relaxed); }
 
+    /**
+     * True while a harvest is armed.
+     *
+     * A harvest keeps pictures the model is trained on next time, and the overlay is drawn on the same display
+     * the capture reads: every box it draws is baked into the training frame. Left in, the next model is taught
+     * that an enemy is a figure inside a red rectangle it has never seen when it looks for one. So while a
+     * harvest is running nothing is drawn over the game.
+     */
+    bool harvesting() const { return harvestLimit_.load(std::memory_order_relaxed) > 0; }
+
     /// Told by the aim loop whenever the player has their look thumb on the glass. Thread safe.
     ///
     /// A harvest keeps the frames the tracker was sure about, and on a splash screen or a lobby the

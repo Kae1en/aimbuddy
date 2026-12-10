@@ -477,7 +477,7 @@ void drawGameOverlay(const Settings& settings, const ImVec2& origin, int* bodyCo
     style.aimZone = static_cast<aimbuddy::AimZone>(settings.aimZone);
     style.lockedTrackId = aimbuddy::aimLoop().stats().lockedTrack;
     style.origin = origin;
-    if (settings.espEnabled) {
+    if (settings.espEnabled && !aimbuddy::pipeline().harvesting()) {
         aimbuddy::TargetOverlay::draw(list, views, viewCount, profile, style);
     }
 

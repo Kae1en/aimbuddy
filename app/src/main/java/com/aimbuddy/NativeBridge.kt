@@ -112,6 +112,25 @@ object NativeBridge {
     external fun usesColourDetection(): Boolean
 
     /**
+     * Scores the active model on frames whose answers are known, and returns the summary as text.
+     *
+     * Debug builds only in practice: `imagesDir` holds P6 PPM frames, `labelsDir` a YOLO .txt of the
+     * same name for each. Runs its own detector, so the assist can keep working while it measures.
+     */
+    @JvmStatic
+    external fun evaluateFrames(
+        format: Int,
+        modelPath: String,
+        weightsPath: String?,
+        roles: String?,
+        endToEnd: Boolean,
+        inputSize: Int,
+        imagesDir: String,
+        labelsDir: String,
+        confidence: Float,
+    ): String
+
+    /**
      * Tells native code the display's size and rotation, the size of the capture image, and the panel's size as it
      * was built. The display is shown on part of the panel when it was given another shape (`wm size`).
      */
