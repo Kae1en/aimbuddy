@@ -16,10 +16,15 @@ constexpr float kHaloExtra = 1.5f;
 /// A locked target is drawn this much thicker than the others.
 constexpr float kLockedThicknessScale = 1.6f;
 
-/// Longest corner bracket arm as a fraction of the shorter box side, and its hard limits in pixels.
-constexpr float kBracketFraction = 0.28f;
-constexpr float kBracketMinPx = 6.0f;
-constexpr float kBracketMaxPx = 40.0f;
+/// Corner bracket arm as a fraction of the shorter box side, and its hard limits in pixels.
+///
+/// Long: with short arms the outline reads as four ticks near a player and is easy to miss on a busy
+/// screen, which is the opposite of what a layer whose whole job is to show the player where the
+/// detector is looking is for. Long arms still leave the middle of every edge open, which is what keeps
+/// the outline off the target and out of the picture the model reads (see the header).
+constexpr float kBracketFraction = 0.5f;
+constexpr float kBracketMinPx = 12.0f;
+constexpr float kBracketMaxPx = 64.0f;
 
 /// The same colour with its alpha scaled by `opacity` (0 to 1).
 ImU32 withOpacity(ImU32 color, float opacity) {
@@ -83,15 +88,18 @@ void TargetOverlay::draw(ImDrawList* list, const TrackView* views, int count, co
         const float centerY = body.centerY - style.origin.y;
         const ImVec2 min(centerX - body.width * 0.5f - inset, centerY - body.height * 0.5f - inset);
         const ImVec2 max(centerX + body.width * 0.5f + inset, centerY + body.height * 0.5f + inset);
-        if (style.cornerBrackets) {
-            haloBrackets(list, min, max, color, thickness, body.opacity);
-        } else {
+        // Brackets for everyone, a closed box for the one being steered at. The closed box is the clearest
+        // thing on the screen, and it is only ever on one target, so the outline it puts into the captured
+        // picture is one box rather than one per player.
+        if (!style.cornerBrackets || locked) {
             haloRect(list, min, max, color, thickness, body.opacity);
+        } else {
+            haloBrackets(list, min, max, color, thickness, body.opacity);
         }
 
         if (style.showAimPoint) {
             const AimPoint aim = chooseAimPoint(body, findHeadFor(body, views, count, profile), style.aimZone);
-            aimMarker(list, aim.x - style.origin.x, aim.y - style.origin.y, color, locked ? 7.0f : 5.0f, body.opacity);
+            aimMarker(list, aim.x - style.origin.x, aim.y - style.origin.y, color, locked ? 9.0f : 6.5f, body.opacity);
         }
         if (style.showScore) {
             char label[16];
