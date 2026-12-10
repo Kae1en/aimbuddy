@@ -82,7 +82,11 @@ ExternalPull::Estimate ExternalPull::estimate() const {
     }
     // Steady samples agree with each other: the spread of the steps is small next to the figure.
     const float spread = 0.5f * (spreadX_ + spreadY_);
-    const float steadiness = estimate.magnitude > 1e-3f ? 1.0f - std::clamp(spread / estimate.magnitude, 0.0f, 1.0f) : 0.0f;
+    // A figure of nothing is as steady as a figure gets: a still camera is a confident zero, not an
+    // unknown, and the two must not read the same on the phone.
+    const float steadiness = estimate.magnitude > 1e-3f
+                                 ? 1.0f - std::clamp(spread / estimate.magnitude, 0.0f, 1.0f)
+                                 : 1.0f;
     const float count = std::clamp(static_cast<float>(samples_) / 40.0f, 0.0f, 1.0f);
     estimate.confidence = steadiness * count;
     estimate.valid = estimate.confidence > 0.15f;

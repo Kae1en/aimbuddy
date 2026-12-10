@@ -39,7 +39,24 @@ TEST(external_pull_needs_a_few_samples_to_be_valid) {
     window(pull, 10 * kMs, 100.0f, 5.0f, 0.0f);
     const ExternalPull::Estimate estimate = pull.estimate();
     CHECK(estimate.samples == 1);
-    CHECK(!estimate.valid);
+    CHECK(!estimate.valid);   // one window is not enough to rely on it
+}
+
+// A camera that is not being moved at all is a confident nothing, not an unknown. The two must not
+// read the same on the phone: one says the game is not the problem, the other says we do not know.
+TEST(external_pull_a_still_camera_is_a_confident_zero) {
+    ExternalPull pull;
+    int64_t t = 1'000 * kMs;
+    for (int i = 0; i < 40; ++i) {
+        pull.notePlayerLook(t - 100 * kMs, 0.0f);
+        window(pull, t - 100 * kMs, 100.0f, 0.0f, 0.0f);
+        t += 100 * kMs;
+    }
+    const ExternalPull::Estimate estimate = pull.estimate();
+    CHECK(estimate.samples == 40);
+    CHECK(estimate.magnitude < 0.001f);
+    CHECK(estimate.valid);
+    CHECK(estimate.confidence > 0.9f);
 }
 
 // Nothing at all is known before the first report, so no window can be judged.
