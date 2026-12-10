@@ -441,6 +441,7 @@ void AimLoop::recordTrace(int64_t nowNs) {
     row.aim = controller_.telemetry();
     row.response = motion_->response();
     row.confidence = motion_->confidence();
+    row.pull = motion_->externalPull();   // the rows of one match are the only place this survives
     std::lock_guard<std::mutex> lock(traceMutex_);
     trace_.push_back(row);
 }
@@ -452,12 +453,15 @@ bool AimLoop::writeTrace(const std::string& path) {
     if (file == nullptr) {
         return false;
     }
-    std::fprintf(file, "t_ns,target,err_x,err_y,deadzone,moving,stability,finger_x,finger_y,touching,gain_x,gain_y,delay_ms,confidence\n");
+    std::fprintf(file, "t_ns,target,err_x,err_y,deadzone,moving,stability,finger_x,finger_y,touching,gain_x,gain_y,delay_ms,confidence,"
+                       "pull_px_s,pull_x,pull_y,pull_windows,pull_confidence\n");
     for (const TraceRow& row : trace_) {
-        std::fprintf(file, "%lld,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%d,%.3f,%.3f,%.1f,%.3f\n",
+        std::fprintf(file, "%lld,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.1f,%.1f,%d,%.3f,%.3f,%.1f,%.3f,"
+                           "%.1f,%.1f,%.1f,%d,%.3f\n",
                      static_cast<long long>(row.timeNs), row.aim.targetId, row.aim.errorX, row.aim.errorY, row.aim.deadzone,
                      row.aim.movingShare, row.aim.stability, row.aim.fingerX, row.aim.fingerY, row.aim.touching ? 1 : 0,
-                     row.response.gainX, row.response.gainY, row.response.delayS * 1000.0f, row.confidence);
+                     row.response.gainX, row.response.gainY, row.response.delayS * 1000.0f, row.confidence,
+                     row.pull.magnitude, row.pull.speedX, row.pull.speedY, row.pull.samples, row.pull.confidence);
     }
     std::fclose(file);
     trace_.clear();

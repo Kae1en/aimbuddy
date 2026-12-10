@@ -178,6 +178,7 @@ private:
         AimTelemetry aim;
         CameraResponse response;
         float confidence = 0.0f;
+        ExternalPull::Estimate pull;   ///< What the game was doing to the camera on its own.
     };
     std::mutex traceMutex_;
     std::vector<TraceRow> trace_;
