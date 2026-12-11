@@ -128,6 +128,7 @@ object NativeBridge {
         imagesDir: String,
         labelsDir: String,
         confidence: Float,
+        partialPath: String,
     ): String
 
     /**

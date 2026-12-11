@@ -125,7 +125,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCode, jstring modelPath,
                                               jstring weightsPath, jstring roles, jboolean endToEnd,
                                               jint inputSize, jstring imagesDir, jstring labelsDir,
-                                              jfloat confidence) {
+                                              jfloat confidence, jstring resumePath) {
     auto toStd = [env](jstring value) -> std::string {
         if (value == nullptr) return std::string();
         const char* chars = env->GetStringUTFChars(value, nullptr);
@@ -161,6 +161,35 @@ Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCo
     double bestIoU[8] = {0.0};
     std::string misses;
 
+    // A run over hundreds of frames outlives the patience of a phone: the task can be swiped away
+    // mid-run. Every frame's answer is appended as it is reached, and a frame already in the file is
+    // skipped, so a broadcast that was killed halfway is resumed by sending it again rather than
+    // starting over. The file is removed once the whole set is done.
+    const std::string partial = toStd(resumePath);
+    std::vector<std::string> done;
+    if (!partial.empty()) {
+        FILE* previous = std::fopen(partial.c_str(), "r");
+        if (previous != nullptr) {
+            char line[512];
+            while (std::fgets(line, sizeof line, previous) != nullptr) {
+                char stem[256];
+                int gh = 0, fh = 0, gb = 0, fb = 0;
+                if (std::sscanf(line, "%255[^,],%d,%d,%d,%d", stem, &gh, &fh, &gb, &fb) != 5) {
+                    continue;
+                }
+                done.emplace_back(stem);
+                gtCount[1] += gh; found[1] += fh;
+                gtCount[0] += gb; found[0] += fb;
+                ++frames;
+                if (gh + gb > 0) ++framesWithEnemy;
+                if (fh + fb > 0) ++framesWithHit;
+            }
+            std::fclose(previous);
+            LOGI("Eval: resuming past %d frames", static_cast<int>(done.size()));
+        }
+    }
+    FILE* progress = partial.empty() ? nullptr : std::fopen(partial.c_str(), "a");
+
     std::error_code error;
     std::vector<std::string> paths;
     for (const auto& entry : std::filesystem::directory_iterator(images, error)) {
@@ -180,6 +209,9 @@ Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCo
             continue;  // only P6 here: the harvest writes that, and a jpeg would need a decoder
         }
         const std::string stem = std::filesystem::path(path).stem().string();
+        if (std::find(done.begin(), done.end(), stem) != done.end()) {
+            continue;
+        }
         std::vector<GroundTruth> truth;
         readLabels(labels + "/" + stem + ".txt", width, height, &truth);
 
@@ -204,6 +236,7 @@ Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCo
 
         std::vector<bool> used(static_cast<size_t>(batch.count), false);
         bool anyHit = false;
+        int bodyFoundHere = 0, headFoundHere = 0, bodyHere = 0, headHere = 0;
         for (const GroundTruth& want : truth) {
             float best = 0.0f;
             int bestIndex = -1;
@@ -218,9 +251,11 @@ Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCo
                 }
             }
             const int slot = std::min(7, std::max(0, want.classId));
+            if (slot == 0) ++bodyHere; else if (slot == 1) ++headHere;
             ++gtCount[slot];
             if (best >= 0.25f) {
                 ++found[slot];
+                if (slot == 0) ++bodyFoundHere; else if (slot == 1) ++headFoundHere;
                 if (best > bestIoU[slot]) bestIoU[slot] = best;
                 used[static_cast<size_t>(bestIndex)] = true;
                 anyHit = true;
@@ -235,6 +270,18 @@ Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCo
             }
         }
         if (anyHit) ++framesWithHit;
+        if (progress != nullptr) {
+            std::fprintf(progress, "%s,%d,%d,%d,%d\n", stem.c_str(), headHere, headFoundHere, bodyHere,
+                         bodyFoundHere);
+            if (frames % 25 == 0) {
+                std::fflush(progress);
+                LOGI("Eval: %d frames, head %d/%d, body %d/%d", frames, found[1], gtCount[1], found[0],
+                     gtCount[0]);
+            }
+        }
+    }
+    if (progress != nullptr) {
+        std::fclose(progress);
     }
 
     const char* roleName[8] = {"body", "head", "c2", "c3", "c4", "c5", "c6", "c7"};
@@ -249,6 +296,9 @@ Java_com_aimbuddy_NativeBridge_evaluateFrames(JNIEnv* env, jclass, jint formatCo
                       framesWithEnemy > 0 ? 100.0f * framesWithHit / framesWithEnemy : 0.0f);
     if (!misses.empty()) {
         summary += "  misses:\n" + misses;
+    }
+    if (!partial.empty()) {
+        std::remove(partial.c_str());  // the whole set is measured; the half-done file is spent
     }
     LOGI("Eval: %s", summary.c_str());
     return env->NewStringUTF(summary.c_str());

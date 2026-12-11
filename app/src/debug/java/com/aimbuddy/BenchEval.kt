@@ -26,6 +26,7 @@ internal object BenchEval {
         }
         val catalog = ModelCatalog(context)
         val model = catalog.getActiveModel() ?: return "no model installed"
+        Log.i(TAG, "scoring ${model.files.modelPath} on $imagesDir at $confidence")
         val spec = ModelProfileSpec.readFor(model.files.modelPath)
         val summary = NativeBridge.evaluateFrames(
             model.files.formatCode,
@@ -37,6 +38,7 @@ internal object BenchEval {
             imagesDir,
             labelsDir,
             confidence,
+            File(imagesDir).parentFile?.let { File(it, "eval_partial.csv").path } ?: "",
         )
         Log.i(TAG, "\n$summary")
         return summary
